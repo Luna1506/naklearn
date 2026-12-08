@@ -4,7 +4,7 @@ import { toCard, toDeck, toModule, toNote, toRevlog, toSlideRow } from '../src/r
 describe('Zeilen-Mapper', () => {
   it('wandelt snake_case-Zeilen in Domänenobjekte', () => {
     expect(toModule({ id: 'm', name: 'M', language: 'en', exam_date: null, new_per_day: 20, deleted: 0, updated_at: 5 }))
-      .toEqual({ id: 'm', name: 'M', language: 'en', examDate: null, newPerDay: 20, deleted: false, updatedAt: 5 });
+      .toEqual({ id: 'm', name: 'M', language: 'en', examDate: null, newPerDay: 20, overview: null, deleted: false, updatedAt: 5 });
     expect(toNote({ id: 'n', deck_id: 'd', kind: 'qa', front: 'F', back: 'B', slide_refs: '[1,2]', front_image_page: null, tags: '["t"]', source: 'chunk', position: 3, deleted: 1, updated_at: 9 }))
       .toMatchObject({ slideRefs: [1, 2], tags: ['t'], deleted: true, frontImagePage: null });
     expect(toCard({ id: 'c', note_id: 'n', ordinal: 2, suspended: 1, deleted: 0, updated_at: 1 })).toEqual({ id: 'c', noteId: 'n', ordinal: 2, suspended: true, deleted: false, updatedAt: 1 });

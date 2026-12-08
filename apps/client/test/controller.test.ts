@@ -26,7 +26,7 @@ function pullWithSlides(n: number): SyncResponse {
   return {
     cursor: 5, hasMore: false,
     pull: {
-      modules: [{ id: 'm', name: 'M', language: 'en', examDate: null, newPerDay: 20, deleted: false, updatedAt: 1 }],
+      modules: [{ id: 'm', name: 'M', language: 'en', examDate: null, newPerDay: 20, overview: null, deleted: false, updatedAt: 1 }],
       decks: [{ id: 'd', moduleId: 'm', title: 'D', pdfSha256: 's', pageCount: n, status: 'ready', error: null, summary: null, position: 1, deleted: false, updatedAt: 1 }],
       slides: Array.from({ length: n }, (_, i) => ({ deckId: 'd', page: i + 1, image: `${i + 1}.jpg` })),
       notes: [], cards: [], revlog: [],

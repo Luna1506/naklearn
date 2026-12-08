@@ -11,7 +11,7 @@ export interface SlideRow {
 
 export const toModule = (r: Row): Module => ({
   id: r.id, name: r.name, language: r.language, examDate: r.exam_date ?? null,
-  newPerDay: r.new_per_day, deleted: !!r.deleted, updatedAt: r.updated_at,
+  newPerDay: r.new_per_day, overview: r.overview ?? null, deleted: !!r.deleted, updatedAt: r.updated_at,
 });
 
 export const toDeck = (r: Row): Deck => ({

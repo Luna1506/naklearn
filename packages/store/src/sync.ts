@@ -29,12 +29,16 @@ async function keepLocal(db: SqlAdapter, table: 'module' | 'note' | 'card', id: 
 async function applyPull(store: LocalStore, pull: SyncPull): Promise<void> {
   const db = store.db;
   for (const m of pull.modules) {
-    if (await keepLocal(db, 'module', m.id, m.updatedAt)) continue;
+    if (await keepLocal(db, 'module', m.id, m.updatedAt)) {
+      // Die Übersicht schreibt nur der Server – auch neben lokal geänderten Einstellungen übernehmen.
+      await db.run('UPDATE module SET overview = ? WHERE id = ?', [m.overview, m.id]);
+      continue;
+    }
     await db.run(
-      `INSERT INTO module (id, name, language, exam_date, new_per_day, deleted, updated_at, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+      `INSERT INTO module (id, name, language, exam_date, new_per_day, overview, deleted, updated_at, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, language = excluded.language, exam_date = excluded.exam_date,
-         new_per_day = excluded.new_per_day, deleted = excluded.deleted, updated_at = excluded.updated_at, dirty = 0`,
-      [m.id, m.name, m.language, m.examDate, m.newPerDay, m.deleted ? 1 : 0, m.updatedAt],
+         new_per_day = excluded.new_per_day, overview = excluded.overview, deleted = excluded.deleted, updated_at = excluded.updated_at, dirty = 0`,
+      [m.id, m.name, m.language, m.examDate, m.newPerDay, m.overview, m.deleted ? 1 : 0, m.updatedAt],
     );
   }
   for (const d of pull.decks) {

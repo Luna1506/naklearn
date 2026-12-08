@@ -12,6 +12,8 @@ export interface Module {
   language: Language;
   examDate: string | null; // YYYY-MM-DD
   newPerDay: number;
+  /** Übersicht über alle Lernzettel des Moduls (Markdown), null = noch nicht erzeugt. Schreibt nur der Server. */
+  overview: string | null;
   deleted: boolean;
   updatedAt: number;
 }

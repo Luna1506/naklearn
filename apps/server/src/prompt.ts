@@ -90,7 +90,7 @@ ${languageRule(i.language)}
 Keep ONLY what a student needs for the exam: core concepts and definitions, models/frameworks and their parts, processes and their steps, key distinctions and comparisons, important principles.
 Skip: title, agenda, outline and recap-only slides; course logistics; anecdotes and running-example storytelling (keep only the concept it illustrates); history and dates; screenshots and their concrete values; tool/UI details; anything repeated.
 
-Format: Markdown, "##" sections in lecture order, short bullets. End every bullet with its slide reference, e.g. "(p. 12)" or "(p. 12–14)". Be concise – no filler, no introduction, no conclusion.
+Format: Markdown, "##" sections in lecture order, short bullets that start with their key term in bold (e.g. "- **Security group**: …"). End every bullet with its slide reference, e.g. "(p. 12)" or "(p. 12–14)". Be concise – no filler, no introduction, no conclusion.
 
 Slides that are mostly a figure (open with the Read tool only if you need the figure to understand the content):
 ${figureList(i.figures)}
@@ -227,3 +227,28 @@ Answer the student's last message as the TUTOR. Rules:
 - Markdown allowed. Reply with the answer text only.`;
 }
 
+
+export interface OverviewPromptInput {
+  language: Language;
+  moduleName: string;
+  decks: { title: string; summary: string }[];
+}
+
+/** Eine Seite, die alle Lernzettel eines Moduls verbindet (nur aus den Zusammenfassungen, ohne Folien). */
+export function buildOverviewPrompt(i: OverviewPromptInput): string {
+  const decks = i.decks.map((d, n) => `=== Lecture ${n + 1}: ${d.title} ===\n${d.summary}`).join('\n\n');
+  return `You are writing a one-page exam review that connects all lectures of a course.
+
+Course: "${i.moduleName}"
+${languageRule(i.language)}
+
+Below are the study summaries of every lecture, in order. Write Markdown with exactly these four "##" sections (headings in the output language):
+1. The big picture: how the lectures build on each other – one bullet per lecture, naming it.
+2. Recurring principles: ideas that appear in several lectures, each naming the lectures where they appear.
+3. Easily confused: concepts students mix up, each with the point that tells them apart.
+4. Exam traps: statements that sound right but are wrong, each with the correction.
+
+Rules: short bullets that start with their key term in bold; refer to lectures by title; use only content from the summaries; no slide references; no introduction, no conclusion; at most about 700 words. Reply with the Markdown only.
+
+${decks}`;
+}

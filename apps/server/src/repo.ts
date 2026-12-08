@@ -83,6 +83,23 @@ export function updateModule(db: Db, id: string, patch: Partial<Pick<Module, 'na
   return getModule(db, id)!;
 }
 
+/** Schreibt die Modul-Übersicht. Neue seq (Geräte laden sie), `updated_at` bleibt wie bei Übersetzungen. */
+export function setModuleOverview(db: Db, id: string, overview: string): void {
+  db.prepare('UPDATE module SET overview = ?, seq = ? WHERE id = ? AND deleted = 0').run(overview, nextSeq(db), id);
+}
+
+/** Je Karte dieser Person im Modul: wie oft mit „Nochmal“ bewertet (zurückgenommene Bewertungen zählen nicht). */
+export function againCards(db: Db, userId: string, moduleId: string): { deckId: string; slideRefs: number[]; again: number }[] {
+  const rows = db.prepare(
+    `SELECT n.deck_id, n.slide_refs, COUNT(*) AS again
+     FROM revlog r JOIN card c ON c.id = r.card_id JOIN note n ON n.id = c.note_id JOIN deck d ON d.id = n.deck_id
+     WHERE r.user_id = ? AND r.rating = 1 AND d.module_id = ? AND d.deleted = 0 AND n.deleted = 0
+       AND NOT EXISTS (SELECT 1 FROM revlog x WHERE x.revokes = r.id)
+     GROUP BY c.id`,
+  ).all(userId, moduleId) as Row[];
+  return rows.map((r) => ({ deckId: r.deck_id, slideRefs: JSON.parse(r.slide_refs), again: r.again }));
+}
+
 /** Neue seq für alle Zeilen eines Moduls: Geräte, die es gerade gewählt haben, laden auch den alten Inhalt. */
 export function bumpModuleContent(db: Db, moduleId: string): void {
   tx(db, () => {

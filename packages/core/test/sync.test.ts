@@ -7,13 +7,18 @@ const req = {
   push: {
     ...emptyPush(),
     revlog: [{ id: 'r1', cardId: 'c1', rating: 3, reviewedAt: 1, durationMs: 5, deviceId: 'phone', revokes: null }],
-    modules: [{ id: 'm', name: 'M', language: 'en', examDate: '2026-10-30', newPerDay: 20, deleted: false, updatedAt: 2 }],
+    modules: [{ id: 'm', name: 'M', language: 'en', examDate: '2026-10-30', newPerDay: 20, overview: null, deleted: false, updatedAt: 2 }],
   },
 };
 
 describe('SyncRequestSchema', () => {
   it('akzeptiert eine gültige Anfrage', () => {
     expect(SyncRequestSchema.parse(req)).toEqual(req);
+  });
+  it('alte Apps ohne Modul-Übersicht bleiben gültig', () => {
+    const old = structuredClone(req);
+    delete (old.push.modules[0] as { overview?: null }).overview;
+    expect(SyncRequestSchema.parse(old).push.modules[0]!.overview).toBeNull();
   });
   it('lehnt ungültige Bewertungen ab', () => {
     const bad = structuredClone(req);

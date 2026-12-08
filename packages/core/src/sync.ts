@@ -7,6 +7,8 @@ export const SYNC_PAGE_SIZE = 2000;
 const ModuleRowSchema = z.object({
   id: z.string(), name: z.string(), language: z.enum(['en', 'de']), examDate: z.string().nullable(),
   newPerDay: z.number().int(), deleted: z.boolean(), updatedAt: z.number(),
+  // Alte Apps kennen die Übersicht nicht; der Server ignoriert sie beim Push.
+  overview: z.string().nullable().default(null),
 });
 const NoteRowSchema = z.object({
   id: z.string(), deckId: z.string(), kind: z.enum(['qa', 'cloze', 'diagram']), front: z.string(), back: z.string(),

@@ -11,3 +11,4 @@ export * from './schemas.ts';
 export * from './migrations.ts';
 export * from './rows.ts';
 export * from './sync.ts';
+export * from './sheet.ts';

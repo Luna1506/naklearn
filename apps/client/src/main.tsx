@@ -14,6 +14,7 @@ import { BrowserPage } from './pages/BrowserPage.tsx';
 import { DeckPage } from './pages/DeckPage.tsx';
 import { Home } from './pages/Home.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
+import { SheetPage } from './pages/SheetPage.tsx';
 import { StudyPage } from './pages/StudyPage.tsx';
 import { useRoute } from './router.ts';
 
@@ -24,6 +25,7 @@ function App() {
     case 'deck': return <DeckPage id={route.params.id!} />;
     case 'browse': return <BrowserPage params={route.params} />;
     case 'study': return <StudyPage params={route.params} />;
+    case 'sheet': return <SheetPage params={route.params} />;
     case 'all': return <AllModulesPage />;
     case 'account': return <AccountPage />;
     case 'people': return <PeoplePage />;

@@ -65,6 +65,16 @@ describe('Sync Handy ↔ Laptop', () => {
     expect((await syncStore(phone, transport)).pulled).toBe(0);
   });
 
+  it('die Modul-Übersicht kommt aufs Handy, auch neben lokal geänderten Einstellungen', async () => {
+    const { db, mod, phone, transport, tick } = await setup();
+    await syncStore(phone, transport);
+    tick(60_000);
+    await phone.updateModule(mod.id, { newPerDay: 5 });
+    repo.setModuleOverview(db, mod.id, '## Big picture');
+    await syncStore(phone, transport);
+    expect((await phone.moduleDetail(mod.id))!.module).toMatchObject({ overview: '## Big picture', newPerDay: 5 });
+  });
+
   it('offline gelernte Karten landen auf dem Laptop, Laptop-Lernen landet auf dem Handy', async () => {
     const { db, owner, phone, transport } = await setup();
     await syncStore(phone, transport);

@@ -129,6 +129,7 @@ export function DeckPage({ id }: { id: string }) {
             <summary><h2>Zusammenfassung</h2></summary>
             <Markdown text={deck.summary} />
           </details>
+          <p><a href={href('sheet', { moduleId: deck.moduleId, deckId: deck.id })}>Als Lernzettel öffnen (auf- und zuklappbar, mit Abfragemodus)</a></p>
         </section>
       )}
 

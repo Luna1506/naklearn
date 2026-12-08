@@ -5,3 +5,4 @@ export * from './SlideStrip.tsx';
 export * from './RatingBar.tsx';
 export * from './NoteEditor.tsx';
 export * from './StudyView.tsx';
+export * from './StudySheet.tsx';

@@ -25,6 +25,9 @@ export function NativeModule({ store, id }: { store: LocalStore; id: string }) {
         <h1>{data.module.name}</h1>
       </header>
       <button className="primary big full" onClick={() => navigate('study', { moduleId: id, title: data.module.name })}>Modul lernen</button>
+      {data.decks.some((d) => d.summary) && (
+        <button className="big full" onClick={() => navigate('sheet', { moduleId: id })}>Lernzettel</button>
+      )}
       <section>
         <h2>Foliensätze</h2>
         {data.decks.map((d) => (

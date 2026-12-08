@@ -1,5 +1,5 @@
 import type { Card, Deck, Grade, Language, Module, Note, NoteKind, QueueCounts, Scope, StudyCard } from '@naklearn/core';
-import type { ChatMessage, StudyDataSource } from '@naklearn/ui';
+import type { AgainCard, ChatMessage, StudyDataSource } from '@naklearn/ui';
 
 export interface ModuleOverview {
   moduleId: string; name: string; language: Language; examDate: string | null; newPerDay: number;
@@ -80,7 +80,11 @@ export const api = {
   overview: () => request<Overview>('/api/overview'),
   createModule: (m: { name: string; language: Language; examDate?: string | null; newPerDay?: number }) =>
     request<Module>('/api/modules', json('POST', m)),
-  module: (id: string) => request<{ module: Module; decks: DeckWithCount[]; mine: boolean; memberCount: number }>(`/api/modules/${id}`),
+  module: (id: string) => request<{
+    module: Module; decks: DeckWithCount[]; mine: boolean; memberCount: number; overviewRunning: boolean; overviewError: string | null;
+  }>(`/api/modules/${id}`),
+  weak: (id: string) => request<AgainCard[]>(`/api/modules/${id}/weak`),
+  createOverview: (id: string) => request<{ ok: true }>(`/api/modules/${id}/overview`, { method: 'POST' }),
   updateModule: (id: string, patch: Partial<Pick<Module, 'name' | 'language' | 'examDate' | 'newPerDay'>>) =>
     request<Module>(`/api/modules/${id}`, json('PATCH', patch)),
   deleteModule: (id: string) => request<{ ok: true }>(`/api/modules/${id}`, { method: 'DELETE' }),

@@ -235,6 +235,19 @@ export class LocalStore {
     return { module: toModule(row), decks: decks.map((d: Row) => ({ ...toDeck(d), noteCount: d.note_count })) };
   }
 
+  /** Je Karte im Modul: wie oft mit „Nochmal“ bewertet (zurückgenommene Bewertungen zählen nicht). */
+  async againCards(moduleId: string): Promise<{ deckId: string; slideRefs: number[]; again: number }[]> {
+    const rows = await this.db.all(
+      `SELECT n.deck_id, n.slide_refs, COUNT(*) AS again
+       FROM revlog r JOIN card c ON c.id = r.card_id JOIN note n ON n.id = c.note_id JOIN deck d ON d.id = n.deck_id
+       WHERE r.rating = 1 AND d.module_id = ? AND d.deleted = 0 AND n.deleted = 0
+         AND NOT EXISTS (SELECT 1 FROM revlog x WHERE x.revokes = r.id)
+       GROUP BY c.id`,
+      [moduleId],
+    );
+    return rows.map((r: Row) => ({ deckId: r.deck_id, slideRefs: JSON.parse(r.slide_refs), again: Number(r.again) }));
+  }
+
   async listSlides(): Promise<SlideRow[]> {
     return (await this.db.all(
       'SELECT s.* FROM slide s JOIN deck d ON d.id = s.deck_id WHERE d.deleted = 0 ORDER BY d.position, s.page',

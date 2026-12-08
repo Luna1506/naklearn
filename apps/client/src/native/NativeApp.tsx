@@ -7,6 +7,7 @@ import { LocalDataSource, type ImageStore, type SyncController, type SyncState }
 import { NativeHome } from './NativeHome.tsx';
 import { NativeModule } from './NativeModule.tsx';
 import { NativeSettings } from './NativeSettings.tsx';
+import { NativeSheet } from './NativeSheet.tsx';
 
 export function NativeApp({ store, images, sync }: { store: LocalStore; images: ImageStore; sync: SyncController }) {
   const route = useRoute();
@@ -37,6 +38,11 @@ export function NativeApp({ store, images, sync }: { store: LocalStore; images: 
   switch (route.name) {
     case 'module':
       return <NativeModule key={version} store={store} id={route.params.id!} />;
+    case 'sheet':
+      return (
+        <NativeSheet key={version} store={store} moduleId={route.params.moduleId!} deckId={route.params.deckId}
+          slideUrl={(deckId, page) => source.slideUrl(deckId, page)} />
+      );
     case 'settings':
       return <NativeSettings store={store} sync={sync} state={state} />;
     case 'study':

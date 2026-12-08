@@ -46,3 +46,31 @@ kbd { font-size: 0.7em; color: var(--muted); border: 1px solid var(--border); bo
 .chat-answer { align-self: flex-start; max-width: 100%; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); }
 .chat-input { display: flex; gap: 8px; align-items: flex-end; }
 .chat-input textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; }
+
+/* Lernzettel */
+.sheet-toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; background: var(--bg); }
+.sheet-toolbar input[type='search'] { flex: 1 1 220px; min-width: 0; }
+.sheet-progress { margin-left: auto; }
+.sheet-check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.sheet-deck > h2 { margin: 24px 0 8px; }
+.sheet-section, .sheet-overview { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0 16px; margin: 8px 0; }
+.sheet-section > summary, .sheet-overview > summary { cursor: pointer; padding: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-weight: 600; }
+.sheet-overview { border-color: var(--accent); }
+.sheet-section.known { opacity: 0.75; }
+.sheet-body { padding-bottom: 4px; }
+.sheet-known { margin: 4px 0 12px; color: var(--muted); }
+.badge.weak { color: var(--again); border-color: var(--again); }
+.badge.weak-high { background: var(--again); color: var(--surface); }
+.badge.known-badge { color: var(--good); border-color: var(--good); }
+.page-ref { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: zoom-in; text-decoration: underline dotted; }
+.quiz .sheet-body li:not(.shown) { color: transparent; text-shadow: 0 0 8px var(--muted); cursor: pointer; user-select: none; }
+.quiz .sheet-body li:not(.shown) > strong:first-child { color: var(--fg); text-shadow: none; }
+.quiz .sheet-body li:not(.shown) .page-ref { color: transparent; }
+.quiz .sheet-body li:not(.shown)::marker { color: var(--muted); }
+@media (max-width: 640px) { .sheet-toolbar { position: static; } }
+
+@media print {
+  .sheet-toolbar, .sheet-known, .topbar button, .lightbox { display: none !important; }
+  .sheet-section, .sheet-overview { break-inside: avoid; border-color: #999; }
+  .page-ref { color: inherit; text-decoration: none; }
+}

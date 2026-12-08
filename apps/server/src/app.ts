@@ -8,6 +8,7 @@ import path from 'node:path';
 import { z, ZodError } from 'zod';
 import type { Db } from './db.ts';
 import { ChatInput, type Chat } from './chat.ts';
+import type { OverviewService } from './overview.ts';
 import { enqueueDeck, enqueueGaps, listJobs, regenerateDeck, retryJob, type Worker } from './generation.ts';
 import * as repo from './repo.ts';
 import { answer, getNext, getOverview, undo } from './study.ts';
@@ -55,6 +56,8 @@ export function buildApp(deps: {
   worker: Pick<Worker, 'wake' | 'status' | 'resume'>;
   /** KI-Chat zu Karten; ohne ist der Chat nicht verfügbar. */
   chat?: Chat;
+  /** Modul-Übersicht über alle Lernzettel; ohne ist sie nicht verfügbar. */
+  overview?: OverviewService;
   now?: () => number;
 }): FastifyInstance {
   const { db, cfg, worker } = deps;
@@ -135,7 +138,26 @@ export function buildApp(deps: {
     const shared = must(repo.getModule(db, id), 'Modul');
     const mine = repo.getMyModule(db, uid, id);
     const decks = repo.listDecks(db, id).map((d) => ({ ...d, noteCount: repo.countNotes(db, d.id) }));
-    return { module: mine ?? shared, decks, mine: !!mine, memberCount: repo.memberIds(db, id).length };
+    const overview = deps.overview?.status(id) ?? { running: false, error: null };
+    return {
+      module: mine ?? shared, decks, mine: !!mine, memberCount: repo.memberIds(db, id).length,
+      overviewRunning: overview.running, overviewError: overview.error,
+    };
+  });
+
+  app.get('/api/modules/:id/weak', async (req) => {
+    const { id } = IdParam.parse(req.params);
+    must(repo.getModule(db, id), 'Modul');
+    return repo.againCards(db, me(req).id, id);
+  });
+
+  app.post('/api/modules/:id/overview', async (req, reply) => {
+    const { id } = IdParam.parse(req.params);
+    must(repo.getModule(db, id), 'Modul');
+    if (!deps.overview) return reply.code(503).send({ error: 'Die Übersicht ist auf diesem Server nicht eingerichtet.' });
+    if (!repo.listDecks(db, id).some((d) => d.summary)) return reply.code(409).send({ error: 'Noch keine Zusammenfassungen in diesem Modul' });
+    deps.overview.start(id);
+    return { ok: true };
   });
 
   app.patch('/api/modules/:id', async (req) => {

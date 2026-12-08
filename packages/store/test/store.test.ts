@@ -25,8 +25,9 @@ describe('LocalStore', () => {
 
   it('das Update mit Übersetzungsspalten setzt den Sync-Cursor zurück (alles neu laden)', async () => {
     const db = nodeAdapter();
-    for (let v = 0; v < CORE_MIGRATIONS.length - 1; v++) await db.execute(CORE_MIGRATIONS[v]!);
-    await db.execute(`PRAGMA user_version = ${CORE_MIGRATIONS.length - 1}`);
+    const translation = CORE_MIGRATIONS.findIndex((m) => m.includes('front_de'));
+    for (let v = 0; v < translation; v++) await db.execute(CORE_MIGRATIONS[v]!);
+    await db.execute(`PRAGMA user_version = ${translation}`);
     await db.run("INSERT INTO meta (key, value) VALUES ('sync_cursor', '42')");
     const store = await LocalStore.open(db);
     expect(await store.getMeta('sync_cursor')).toBeNull();
@@ -45,6 +46,15 @@ describe('LocalStore', () => {
     expect((await store.next({})).counts).toEqual({ learning: 0, review: 0, new: 3 });
     const dirty = await db.all<{ n: number }>('SELECT COUNT(*) AS n FROM revlog WHERE dirty = 1');
     expect(dirty[0]!.n).toBe(2);
+  });
+
+  it('zählt „Nochmal“ je Karte, ohne zurückgenommene Bewertungen', async () => {
+    const { store } = await open();
+    await store.answer('c1', 1, 1000);
+    const { revlogId } = await store.answer('c1', 1, 1000);
+    await store.undo(revlogId);
+    await store.answer('c2a', 3, 1000);
+    expect(await store.againCards('m1')).toEqual([{ deckId: 'd1', slideRefs: [1], again: 1 }]);
   });
 
   it('bearbeitet Lückentext und legt neue Karten als dirty an', async () => {

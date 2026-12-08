@@ -6,6 +6,7 @@ import { createChat } from './chat.ts';
 import { createClaudeRunner } from './claude.ts';
 import { loadConfig } from './config.ts';
 import { openDb } from './db.ts';
+import { createOverview } from './overview.ts';
 import { createWorker, resetRunningJobs } from './generation.ts';
 
 const cfg = loadConfig();
@@ -40,7 +41,8 @@ setInterval(backup, 3_600_000).unref();
 
 // Chat mit dem günstigen Modell (Sonnet), unabhängig von der Erzeugungs-Warteschlange.
 const chat = createChat({ db, dataDir: cfg.dataDir, runClaude, model: cfg.summaryModel });
-const app = buildApp({ db, cfg, worker, chat });
+const overview = createOverview({ db, runClaude, model: cfg.summaryModel });
+const app = buildApp({ db, cfg, worker, chat, overview });
 await app.listen({ port: cfg.port, host: cfg.host });
 console.log(`[naklearn] läuft auf http://localhost:${cfg.port} (Daten: ${cfg.dataDir}, Web: ${cfg.webDir ?? 'kein Build'})`);
 

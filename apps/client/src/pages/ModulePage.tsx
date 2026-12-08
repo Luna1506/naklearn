@@ -63,6 +63,7 @@ export function ModulePage({ id }: { id: string }) {
       <header className="topbar">
         <a href={href('home')}>← Übersicht</a>
         <h1>{mod.name}</h1>
+        <button onClick={() => navigate('sheet', { moduleId: id })} disabled={!decks.some((d) => d.summary)}>Lernzettel</button>
         <button className="primary" onClick={() => navigate('study', { moduleId: id, title: mod.name })}>Modul lernen</button>
       </header>
       {msg && <p className="info">{msg}</p>}
@@ -93,7 +94,10 @@ export function ModulePage({ id }: { id: string }) {
                 <td className={`status-${d.status}`}>{STATUS[d.status]}{d.error ? ` – ${d.error}` : ''}</td>
                 <td>{d.pageCount || '–'}</td>
                 <td>{d.noteCount}</td>
-                <td><button onClick={() => navigate('study', { moduleId: id, deckId: d.id, title: d.title })} disabled={d.noteCount === 0}>Lernen</button></td>
+                <td>
+                  <button onClick={() => navigate('study', { moduleId: id, deckId: d.id, title: d.title })} disabled={d.noteCount === 0}>Lernen</button>{' '}
+                  {d.summary && <a href={href('sheet', { moduleId: id, deckId: d.id })}>Lernzettel</a>}
+                </td>
               </tr>
             ))}
             {decks.length === 0 && <tr><td colSpan={5} className="muted">Noch keine Foliensätze.</td></tr>}

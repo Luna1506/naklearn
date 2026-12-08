@@ -68,4 +68,8 @@ export const CORE_MIGRATIONS: string[] = [
   ALTER TABLE note ADD COLUMN back_de TEXT;
   DELETE FROM meta WHERE key = 'sync_cursor';
   `,
+  // Modul-Übersicht über alle Lernzettel (schreibt nur der Server, auf Knopfdruck).
+  `
+  ALTER TABLE module ADD COLUMN overview TEXT;
+  `,
 ];

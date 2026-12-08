@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type RouteName = 'home' | 'module' | 'deck' | 'browse' | 'study' | 'settings' | 'all' | 'invite' | 'account' | 'people';
+export type RouteName = 'home' | 'module' | 'deck' | 'browse' | 'study' | 'settings' | 'all' | 'invite' | 'account' | 'people' | 'sheet';
 export interface Route {
   name: RouteName;
   params: Record<string, string>;
@@ -18,7 +18,7 @@ export function parseRoute(hash: string): Route {
   if ((seg[0] === 'module' || seg[0] === 'deck') && seg[1]) return { name: seg[0], params: { id: seg[1] } };
   if (seg[0] === 'einladung' && seg[1]) return { name: 'invite', params: { token: seg[1] } };
   if (FIXED[seg[0]!]) return { name: FIXED[seg[0]!]!, params: {} };
-  if (seg[0] === 'browse' || seg[0] === 'study') return { name: seg[0], params };
+  if (seg[0] === 'browse' || seg[0] === 'study' || seg[0] === 'sheet') return { name: seg[0], params };
   return { name: 'home', params: {} };
 }
 
