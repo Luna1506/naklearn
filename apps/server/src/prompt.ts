@@ -1,4 +1,4 @@
-import { CardsOutputSchema, SummaryOutputSchema, TranslationOutputSchema, type Language, type Note, type NoteKind } from '@naklearn/core';
+import { CardsOutputSchema, EssentialOutputSchema, KitOutputSchema, SummaryOutputSchema, TranslationOutputSchema, type Language, type Note, type NoteKind } from '@naklearn/core';
 import { z } from 'zod';
 
 /** JSON-Schema ohne `$schema`-Angabe: claude validiert nur gegen seinen Standard-Draft. */
@@ -10,6 +10,8 @@ function jsonSchemaOf(schema: z.ZodType): object {
 export const summaryJsonSchema: object = jsonSchemaOf(SummaryOutputSchema);
 export const cardsJsonSchema: object = jsonSchemaOf(CardsOutputSchema);
 export const translateJsonSchema: object = jsonSchemaOf(TranslationOutputSchema);
+export const kitJsonSchema: object = jsonSchemaOf(KitOutputSchema);
+export const essentialJsonSchema: object = jsonSchemaOf(EssentialOutputSchema);
 
 /** Folien, die Claude als Bild ansehen darf. */
 export interface PromptFigure {
@@ -251,4 +253,89 @@ Below are the study summaries of every lecture, in order. Write Markdown with ex
 Rules: short bullets that start with their key term in bold; refer to lectures by title; use only content from the summaries; no slide references; no introduction, no conclusion; at most about 700 words. Reply with the Markdown only.
 
 ${decks}`;
+}
+
+export interface KitPromptInput {
+  language: Language;
+  deckTitle: string;
+  summary: string;
+  slides: { page: number; text: string }[];
+  cards: { front: string; back: string }[];
+  maxGlossary: number;
+  maxExercises: number;
+  maxEssential: number;
+  figures: PromptFigure[];
+}
+
+/** Lernpaket wie auf einer Lernseite: Glossar, Übungen in acht Typen, Hinweise zu Folienfehlern und die Kernkarten. */
+export function buildKitPrompt(i: KitPromptInput): string {
+  const cards = i.cards.length
+    ? i.cards.map((c, n) => `${n + 1}. ${c.front.replace(/\s+/g, ' ')} → ${c.back.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')
+    : '(none)';
+  return `You are building the study kit for one lecture of an exam course: a glossary, practice exercises, notes on slide errors, and a choice of the core flashcards.
+
+Lecture: "${i.deckTitle}"
+${languageRule(i.language)}
+${EXAM_SCOPE}
+
+1. "glossary": at most ${i.maxGlossary} key terms of this lecture, alphabetical. "def": one or two sentences as the slides define it. "remember": what matters for the exam about it (a distinction, a common mix-up), or "". "example": a short concrete example, or "". "related": other terms of this glossary. "slides": page numbers.
+
+2. "exercises": at most ${i.maxExercises} exam-style exercises covering the whole lecture, mixed types, "diff" 1 (recall), 2 (understanding) or 3 (application/transfer). Every exercise has all fields; fill the ones its type uses and leave the others empty ("", [], null).
+  - "mc": "q", 4 "options", "answers" = [index of the one correct option]. Distractors must be plausible and from the same lecture.
+  - "ms": "q", 4–6 "options", "answers" = all correct indices (at least 2).
+  - "tf": "q" = a statement, "truth" = true/false. Make about half of them false, with a subtle error.
+  - "cloze": "q" = a sentence or short definition with 1–3 gaps written {{answer}} or {{answer|accepted alternative}}.
+  - "match": "q" = instruction, 3–6 "pairs" of {left, right} (e.g. term → definition, example → category).
+  - "order": "q" = instruction, 3–7 "items" in the correct order (only for real sequences: process steps, phases).
+  - "scenario": "scenario" = a short realistic situation, "q" = the question, 4 "options", "answers" = [correct index].
+  - "data": "q" plus "table" {head, rows} with a small data set or material to interpret, 4 "options", "answers" = correct indices (one or more).
+  "explain": why the answer is right (and why tempting wrong answers are wrong), 1–3 sentences. "slides": page numbers.
+  Ask about understanding, not about slide trivia. No two exercises test the same fact the same way.
+
+3. "issues": typos, contradictions or misleading statements on the slides that could confuse a student (e.g. a list that says "five" but has six items). "kind": a one-word label in German (e.g. "Tippfehler", "Unstimmigkeit", "Achtung"); "text": the explanation in German. Usually 0–3; return [] if there are none.
+
+4. "essential": the numbers of the existing flashcards below that a student MUST know to pass the exam – the core, not details. At most ${i.maxEssential}, ordered by importance.
+
+Summary (what matters, with slide references):
+
+${i.summary}
+
+Existing flashcards:
+${cards}
+
+Slides (full text):
+
+${slidesText(i.slides)}
+
+Slides that are mostly a figure (open with the Read tool only if you need the figure):
+${figureList(i.figures)}
+
+Return JSON matching the given schema.`;
+}
+
+export interface EssentialPromptInput {
+  deckTitle: string;
+  summary: string;
+  cards: { front: string; back: string }[];
+  maxEssential: number;
+}
+
+/** Nur die Einstufung: welche vorhandenen Karten sind Kernstoff (günstig, ohne Folientext). */
+export function buildEssentialPrompt(i: EssentialPromptInput): string {
+  const cards = i.cards.map((c, n) => `${n + 1}. ${c.front.replace(/\s+/g, ' ')} → ${c.back.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n');
+  return `You are choosing the core flashcards of one lecture for a student two days before the exam.
+
+Lecture: "${i.deckTitle}"
+${EXAM_SCOPE}
+
+Pick the cards a student MUST know to pass the exam – core concepts, definitions, models, processes, key distinctions – not details, examples or trivia. At most ${i.maxEssential}, ordered by importance.
+
+Summary of the lecture (what matters):
+
+${i.summary}
+
+Flashcards:
+${cards}
+
+Return JSON matching the given schema: {"essential": [card numbers]}.`;
 }

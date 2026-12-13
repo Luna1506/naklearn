@@ -9,6 +9,8 @@ const ModuleRowSchema = z.object({
   newPerDay: z.number().int(), deleted: z.boolean(), updatedAt: z.number(),
   // Alte Apps kennen die Übersicht nicht; der Server ignoriert sie beim Push.
   overview: z.string().nullable().default(null),
+  // Alte Apps kennen den Schalter nicht: fehlt er, bleibt der Wert auf dem Server.
+  essentialOnly: z.boolean().optional(),
 });
 const NoteRowSchema = z.object({
   id: z.string(), deckId: z.string(), kind: z.enum(['qa', 'cloze', 'diagram']), front: z.string(), back: z.string(),
@@ -37,7 +39,8 @@ export const SyncRequestSchema = z.object({
 });
 
 export interface SyncPush {
-  modules: Module[];
+  /** Alte Apps senden `essentialOnly` nicht. */
+  modules: (Omit<Module, 'essentialOnly'> & { essentialOnly?: boolean })[];
   notes: Note[];
   cards: Card[];
   revlog: RevlogEntry[];

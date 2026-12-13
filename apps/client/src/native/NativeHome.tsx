@@ -1,5 +1,6 @@
 import type { LocalStore, StoreOverview } from '@naklearn/store';
-import { useEffect, useState } from 'react';
+import { Shell } from '@naklearn/ui';
+import { useEffect, useState, type ReactNode } from 'react';
 import { href, navigate } from '../router.ts';
 import type { SyncController, SyncState } from './controller.ts';
 
@@ -13,6 +14,21 @@ export function syncLabel(s: SyncState, now = Date.now()): string {
   return s.imagesMissing ? `${base} · ${s.imagesMissing} Folienbilder fehlen noch` : base;
 }
 
+/** Rahmen der Handy-App: dieselbe Seitenleiste wie im Web, unten der Sync-Stand. */
+export function NativeShell({ selected, state, children }: { selected: 'home' | 'settings'; state: SyncState; children: ReactNode }) {
+  return (
+    <Shell
+      title="NAKLearn"
+      subtitle="Karteikarten, Glossar und Übungen aus deinen Folien"
+      nav={[{ id: 'home', label: 'Übersicht', href: href('home') }, { id: 'settings', label: 'Einstellungen', href: href('settings') }]}
+      selected={selected}
+      foot={<p className={`sync-status ${state.phase}`}>{syncLabel(state)}</p>}
+    >
+      {children}
+    </Shell>
+  );
+}
+
 export function NativeHome({ store, sync, state }: { store: LocalStore; sync: SyncController; state: SyncState }) {
   const [ov, setOv] = useState<StoreOverview | null>(null);
   useEffect(() => {
@@ -20,36 +36,43 @@ export function NativeHome({ store, sync, state }: { store: LocalStore; sync: Sy
   }, [store]);
   const due = ov?.modules.reduce((s, m) => s + m.dueToday, 0) ?? 0;
   return (
-    <main className="page native">
-      <header className="topbar">
-        <h1>NAKLearn</h1>
-        <a href={href('settings')} aria-label="Einstellungen">⚙</a>
-      </header>
-      <button className={`sync-status ${state.phase}`} onClick={() => (state.phase === 'unpaired' ? navigate('settings') : void sync.sync())}>
-        {syncLabel(state)}
-      </button>
-      {ov && <p className="muted">Heute gelernt: {ov.studiedToday} · Serie: {ov.streak} {ov.streak === 1 ? 'Tag' : 'Tage'}</p>}
-      <button className="primary big full" disabled={due === 0} onClick={() => navigate('study', { title: 'Heute' })}>
-        Heute lernen · {due} Karten
-      </button>
-      <section className="grid">
-        {ov?.modules.map((m) => (
-          <a key={m.moduleId} className="tile" href={href('module', { id: m.moduleId })}>
-            <div className="tile-head"><strong>{m.name}</strong><span className="muted small">{m.dueToday} fällig</span></div>
-            <div className="counts">
-              <span className="count-new">{m.new} neu</span>
-              <span className="count-learning">{m.learning} lernend</span>
-              <span className="count-review">{m.review} wdh.</span>
+    <NativeShell selected="home" state={state}>
+      <div className="view-head">
+        <h2>Heute</h2>
+        <p>Alle fälligen Karten deiner Module in einer Sitzung, die nächste Prüfung zuerst.</p>
+      </div>
+      {state.phase !== 'idle' && (
+        <button className={`btn sync-btn ${state.phase}`} onClick={() => (state.phase === 'unpaired' ? navigate('settings') : void sync.sync())}>
+          {syncLabel(state)}
+        </button>
+      )}
+      {ov && (
+        <div className="kpis">
+          <div className="kpi"><b>{due}</b><span>Karten heute fällig</span></div>
+          <div className="kpi"><b>{ov.studiedToday}</b><span>heute gelernt</span></div>
+          <div className="kpi"><b>{ov.streak}</b><span>{ov.streak === 1 ? 'Tag' : 'Tage'} in Folge</span></div>
+        </div>
+      )}
+      <div className="row">
+        <button className="btn primary big" disabled={due === 0} onClick={() => navigate('study', { title: 'Heute' })}>
+          {due ? `Heute lernen · ${due} Karten` : 'Für heute ist alles erledigt'}
+        </button>
+      </div>
+      {ov && ov.modules.length > 0 && <h3 className="section-h">Deine Module</h3>}
+      <div className="module-grid">
+        {ov?.modules.map((m, i) => (
+          <a key={m.moduleId} className="module-card" data-topic={(i % 10) + 1} href={href('module', { id: m.moduleId })}>
+            <div className="module-card-head">
+              <strong>{m.name}</strong>
+              {m.daysToExam !== null && <span className="tag exam">{m.daysToExam === 0 ? 'Prüfung heute' : `Prüfung in ${m.daysToExam} ${m.daysToExam === 1 ? 'Tag' : 'Tagen'}`}</span>}
             </div>
-            <div className="progress"><div style={{ width: `${m.seenPct}%` }} /></div>
-            <div className="muted small">
-              {m.seenPct}% gesehen{m.daysToExam !== null && <> · Prüfung in {m.daysToExam} {m.daysToExam === 1 ? 'Tag' : 'Tagen'}</>}
-            </div>
-            {m.warn && <div className="warn small">⚠ {m.newTarget} neue Karten/Tag nötig</div>}
+            <div className="meter wide" aria-hidden="true"><i style={{ width: `${m.seenPct}%` }} /></div>
+            <p className="hint">{m.seenPct} % gesehen · {m.dueToday} fällig · {m.new} neu · {m.review} in Wiederholung</p>
+            {m.warn && <p className="hint warn">{m.newTarget} neue Karten pro Tag nötig, um bis drei Tage vor der Prüfung alles zu sehen.</p>}
           </a>
         ))}
-      </section>
-      {ov && ov.modules.length === 0 && <p className="muted">Noch keine Karten. Koppeln und synchronisieren, um loszulegen.</p>}
-    </main>
+      </div>
+      {ov && ov.modules.length === 0 && <p className="hint">Noch keine Karten. In den Einstellungen anmelden und synchronisieren.</p>}
+    </NativeShell>
   );
 }

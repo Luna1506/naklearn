@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type DeviceInfo } from '../api.ts';
-import { TopNav, useMe } from '../me.tsx';
+import { AppPage, useMe } from '../me.tsx';
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString('de-DE') : 'noch nie');
 
@@ -15,8 +15,7 @@ export function AccountPage() {
   }, []);
   useEffect(load, [load]);
   return (
-    <main className="page">
-      <TopNav />
+    <AppPage selected="account">
       <header className="topbar"><h1>Konto {me ? `· ${me.name}` : ''}</h1></header>
       {msg && <p className="info">{msg}</p>}
       <section className="card-form">
@@ -70,6 +69,6 @@ export function AccountPage() {
           oder einfach diese Website im Browser nutzen.
         </p>
       </section>
-    </main>
+    </AppPage>
   );
 }

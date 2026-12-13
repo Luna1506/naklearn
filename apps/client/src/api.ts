@@ -11,7 +11,7 @@ export interface JobUsage {
   model: string | null; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number; costUsd: number;
 }
 export interface Job {
-  id: string; deckId: string; kind: 'render' | 'summary' | 'cards' | 'gaps' | 'translate' | 'chunk' | 'synthesis'; chunkFrom: number | null; chunkTo: number | null;
+  id: string; deckId: string; kind: 'render' | 'summary' | 'cards' | 'kit' | 'gaps' | 'translate' | 'chunk' | 'synthesis'; chunkFrom: number | null; chunkTo: number | null;
   status: 'queued' | 'running' | 'done' | 'failed'; attempts: number; error: string | null; usage: JobUsage | null; createdAt: number;
 }
 export interface WorkerStatus {
@@ -81,11 +81,15 @@ export const api = {
   createModule: (m: { name: string; language: Language; examDate?: string | null; newPerDay?: number }) =>
     request<Module>('/api/modules', json('POST', m)),
   module: (id: string) => request<{
-    module: Module; decks: DeckWithCount[]; mine: boolean; memberCount: number; overviewRunning: boolean; overviewError: string | null;
+    module: Module; decks: DeckWithCount[]; mine: boolean; memberCount: number; overviewRunning: boolean; overviewError: string | null; kitPending: number;
   }>(`/api/modules/${id}`),
   weak: (id: string) => request<AgainCard[]>(`/api/modules/${id}/weak`),
   createOverview: (id: string) => request<{ ok: true }>(`/api/modules/${id}/overview`, { method: 'POST' }),
-  updateModule: (id: string, patch: Partial<Pick<Module, 'name' | 'language' | 'examDate' | 'newPerDay'>>) =>
+  importKits: (id: string, data: unknown) =>
+    request<{ imported: { deckId: string; title: string; exercises: number; glossary: number }[]; unmatched: string[] }>(`/api/modules/${id}/kits/import`, json('POST', data)),
+  classify: (id: string) => request<{ queued: number }>(`/api/modules/${id}/essential`, { method: 'POST' }),
+  createKits: (id: string, onlyMissing: boolean) => request<{ queued: number }>(`/api/modules/${id}/kits`, json('POST', { onlyMissing })),
+  updateModule: (id: string, patch: Partial<Pick<Module, 'name' | 'language' | 'examDate' | 'newPerDay' | 'essentialOnly'>>) =>
     request<Module>(`/api/modules/${id}`, json('PATCH', patch)),
   deleteModule: (id: string) => request<{ ok: true }>(`/api/modules/${id}`, { method: 'DELETE' }),
   upload: (moduleId: string, files: File[]) => {

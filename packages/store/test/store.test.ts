@@ -83,6 +83,15 @@ describe('LocalStore', () => {
     expect(m[0]).toEqual({ exam_date: '2026-10-30', new_per_day: 30, dirty: 1 });
   });
 
+  it('nur essentielle Karten: Zusatzkarten fallen weg, solange der Schalter an ist', async () => {
+    const { db, store } = await open();
+    await db.run(`UPDATE deck SET extra_notes = '["n2"]' WHERE id = 'd1'`);
+    expect((await store.overview()).modules[0]!.total).toBe(3);
+    await store.updateModule('m1', { essentialOnly: true });
+    expect((await store.overview()).modules[0]!.total).toBe(1);
+    expect((await store.moduleDetail('m1'))!.module.essentialOnly).toBe(true);
+  });
+
   it('liefert Übersicht, Moduldetails und Folienliste', async () => {
     const { store } = await open('2026-10-30');
     const o = await store.overview();

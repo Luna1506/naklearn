@@ -4,13 +4,33 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ClaudeRequest, ClaudeResult } from '../src/claude.ts';
 import {
-  applyCardLimits, createWorker, enqueueDeck, enqueueGaps, enqueueMissingTranslations, listJobs, maxCardsFor, regenerateDeck,
+  applyCardLimits, createWorker, enqueueDeck, enqueueEssential, enqueueGaps, enqueueKits, enqueueMissingTranslations, importKits, listJobs, maxCardsFor, regenerateDeck,
   resetRunningJobs, retryJob, sanitizeNote,
 } from '../src/generation.ts';
 import * as repo from '../src/repo.ts';
 import { addUser, memDb } from './helpers.ts';
 
 const PAGES = 6;
+const ex = (o: Record<string, unknown>) => ({
+  type: 'mc', diff: 1, q: 'Q?', scenario: '', table: null, options: [], answers: [], truth: null, pairs: [], items: [], explain: 'E', slides: [1], ...o,
+});
+const KIT = {
+  glossary: [
+    { term: 'Zeta', def: 'Z', remember: '', example: '', related: ['Alpha'], slides: [2, 99] },
+    { term: 'Alpha', def: 'A', remember: 'r', example: 'e', related: [], slides: [1] },
+    { term: 'alpha', def: 'doppelt', remember: '', example: '', related: [], slides: [1] },
+  ],
+  exercises: [
+    ex({ options: ['a', 'b', 'c'], answers: [1] }),
+    ex({ options: ['a', 'b'], answers: [5] }), // ungültige Antwort → verworfen
+    ex({ type: 'tf', q: 'Aussage', truth: false }),
+    ex({ type: 'cloze', q: 'Ohne Lücke' }), // verworfen
+    ex({ type: 'match', pairs: [{ left: 'x', right: '1' }, { left: 'y', right: '2' }], options: ['bleibt nicht'] }),
+    ex({ type: 'order', items: ['1', '2', '3'] }),
+  ],
+  issues: [{ slides: [3], kind: 'Tippfehler', text: 'T' }, { slides: [], kind: '', text: '' }],
+  essential: [2, 1, 99],
+};
 const usage = { model: 'm', inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.01 };
 
 /** Fake-Claude: Zusammenfassung bzw. pro Folie drei Karten (davon ein Lückentext mit 4 Lücken). */
@@ -23,6 +43,7 @@ function fakeClaude(script: Partial<Record<number, ClaudeResult>> = {}) {
     if (JSON.stringify(req.jsonSchema).includes('"summary"')) {
       return { ok: true, output: { summary: `## Summary of ${PAGES} slides` }, usage };
     }
+    if (JSON.stringify(req.jsonSchema).includes('"essential"')) return { ok: true, output: KIT, usage };
     const notes = [];
     for (let p = 1; p <= PAGES; p++) {
       notes.push({ kind: 'qa', front: `Q${p}a`, back: 'A', slides: [p], frontImagePage: null, tags: [] });
@@ -57,8 +78,8 @@ describe('Worker: Zusammenfassung → Karten', () => {
     const { db, deck, claude, drain } = await setup();
     enqueueDeck(db, deck.id);
     await drain();
-    expect(listJobs(db, deck.id).map((j) => j.kind)).toEqual(['render', 'summary', 'cards']);
-    expect(claude.calls.map((c) => c.model)).toEqual(['sonnet', 'opus']);
+    expect(listJobs(db, deck.id).map((j) => j.kind)).toEqual(['render', 'summary', 'cards', 'kit']);
+    expect(claude.calls.map((c) => c.model)).toEqual(['sonnet', 'opus', 'opus']);
     expect(claude.calls[1]!.prompt).toContain('## Summary of 6 slides');
     expect(repo.getDeck(db, deck.id)).toMatchObject({ status: 'ready', error: null, summary: '## Summary of 6 slides' });
     expect(listJobs(db, deck.id).find((j) => j.kind === 'cards')!.usage).toEqual(usage);
@@ -143,7 +164,7 @@ describe('Worker: Zusammenfassung → Karten', () => {
     await drain();
     regenerateDeck(db, deck.id, Date.now(), { includeReviewed: true });
     expect(repo.listNotes(db, { deckId: deck.id })).toHaveLength(0);
-    expect(listJobs(db, deck.id).map((j) => j.kind)).toEqual(['summary', 'cards']);
+    expect(listJobs(db, deck.id).map((j) => j.kind)).toEqual(['summary', 'cards', 'kit']);
   });
 });
 
@@ -196,11 +217,11 @@ describe('Worker: fehlende Karten ergänzen', () => {
     expect(enqueueGaps(db, deck.id)).toBe(false); // wartet schon
     await drain();
 
-    expect(claude.calls).toHaveLength(3);
-    expect(claude.calls[2]!.model).toBe('opus');
-    expect(claude.calls[2]!.prompt).toContain('] Alt 1 → A');
-    expect(claude.calls[2]!.prompt).toContain('=== Slide 2 ===');
-    expect(claude.calls[2]!.prompt).toContain('at most 5 new cards');
+    expect(claude.calls).toHaveLength(4);
+    expect(claude.calls[3]!.model).toBe('opus');
+    expect(claude.calls[3]!.prompt).toContain('] Alt 1 → A');
+    expect(claude.calls[3]!.prompt).toContain('=== Slide 2 ===');
+    expect(claude.calls[3]!.prompt).toContain('at most 5 new cards');
 
     const after = repo.listNotes(db, { deckId: deck.id });
     for (const old of before) expect(after.find((n) => n.id === old.id)).toMatchObject({ front: old.front, back: old.back });
@@ -219,12 +240,12 @@ describe('Worker: fehlende Karten ergänzen', () => {
     expect(cardCount(db, deck.id)).toBe(maxCardsFor(PAGES));
     enqueueGaps(db, deck.id);
     await drain();
-    expect(claude.calls).toHaveLength(2);
+    expect(claude.calls).toHaveLength(3);
     expect(listJobs(db, deck.id).at(-1)).toMatchObject({ kind: 'gaps', status: 'done' });
   });
 
   it('eine leere Antwort ist ein gültiges Ergebnis', async () => {
-    const { db, deck, drain } = await setup({ 2: twoOnSlide1, 3: { ok: true, output: { notes: [] }, usage } });
+    const { db, deck, drain } = await setup({ 2: twoOnSlide1, 4: { ok: true, output: { notes: [] }, usage } });
     enqueueDeck(db, deck.id);
     await drain();
     enqueueGaps(db, deck.id);
@@ -258,16 +279,16 @@ describe('Worker: deutsche Übersetzung', () => {
 
   it('übersetzt fehlende Karten mit dem Zusammenfassungs-Modell und lässt Lücken gleich', async () => {
     const { db, deck, claude, drain, byFront } = await generated({
-      3: translated([
+      4: translated([
         { n: 1, front: 'Was ist IaaS?', back: 'Infrastruktur als Dienst (Infrastructure as a Service)' },
         { n: 2, front: '{{c1::Vertraulichkeit}} und {{c2::Integrität}}', back: '' },
       ]),
     });
     expect(enqueueMissingTranslations(db, 2_000_000)).toBe(1);
     await drain();
-    expect(claude.calls[2]!.model).toBe('sonnet');
-    expect(claude.calls[2]!.prompt).toContain('What is IaaS?');
-    expect(claude.calls[2]!.prompt).toContain('{{c1::Confidentiality}}');
+    expect(claude.calls[3]!.model).toBe('sonnet');
+    expect(claude.calls[3]!.prompt).toContain('What is IaaS?');
+    expect(claude.calls[3]!.prompt).toContain('{{c1::Confidentiality}}');
     expect(byFront('What')).toMatchObject({ frontDe: 'Was ist IaaS?', backDe: 'Infrastruktur als Dienst (Infrastructure as a Service)' });
     expect(byFront('{{c1')).toMatchObject({ frontDe: '{{c1::Vertraulichkeit}} und {{c2::Integrität}}' });
     expect(listJobs(db, deck.id).at(-1)).toMatchObject({ kind: 'translate', status: 'done' });
@@ -275,23 +296,23 @@ describe('Worker: deutsche Übersetzung', () => {
   });
 
   it('schickt nur noch nicht übersetzte Karten', async () => {
-    const { db, claude, drain, byFront } = await generated({ 3: translated([{ n: 1, front: 'L', back: '' }]) });
+    const { db, claude, drain, byFront } = await generated({ 4: translated([{ n: 1, front: 'L', back: '' }]) });
     const qa = byFront('What');
     repo.setNoteTranslation(db, qa.id, qa, { frontDe: 'schon da', backDe: 'ja' });
     enqueueMissingTranslations(db, 2_000_000);
     await drain();
-    expect(claude.calls[2]!.prompt).not.toContain('What is IaaS?');
+    expect(claude.calls[3]!.prompt).not.toContain('What is IaaS?');
     expect(byFront('What')).toMatchObject({ frontDe: 'schon da' });
   });
 
   it('verwirft Lückentexte mit anderen Lücken und unbekannte Nummern, stößt danach nicht endlos neu an', async () => {
     const { db, deck, claude, drain, advance, byFront } = await generated({
-      3: translated([
+      4: translated([
         { n: 1, front: 'Was ist IaaS?', back: 'IaaS' },
         { n: 2, front: '{{c1::Vertraulichkeit}} und Integrität', back: '' },
         { n: 9, front: 'gibt es nicht', back: '' },
       ]),
-      4: translated([{ n: 1, front: '{{c1::Vertraulichkeit}} und {{c2::Integrität}}', back: '' }]),
+      5: translated([{ n: 1, front: '{{c1::Vertraulichkeit}} und {{c2::Integrität}}', back: '' }]),
     });
     enqueueMissingTranslations(db, 2_000_000);
     await drain();
@@ -303,7 +324,7 @@ describe('Worker: deutsche Übersetzung', () => {
     repo.updateNote(db, cz.id, { back: 'CIA' }, 6_000_000);
     expect(enqueueMissingTranslations(db, 6_000_001)).toBe(1);
     await drain();
-    expect(claude.calls).toHaveLength(4);
+    expect(claude.calls).toHaveLength(5);
     expect(byFront('{{c1')).toMatchObject({ frontDe: '{{c1::Vertraulichkeit}} und {{c2::Integrität}}' });
     expect(listJobs(db, deck.id).filter((j) => j.kind === 'translate')).toHaveLength(2);
   });
@@ -317,19 +338,19 @@ describe('Worker: deutsche Übersetzung', () => {
   });
 
   it('der Worker stößt fehlende Übersetzungen selbst an, wenn er nichts zu tun hat', async () => {
-    const { db, deck, worker, claude, advance, byFront } = await generated({ 3: translated([{ n: 1, front: 'Was ist IaaS?', back: 'IaaS' }]) });
+    const { db, deck, worker, claude, advance, byFront } = await generated({ 4: translated([{ n: 1, front: 'Was ist IaaS?', back: 'IaaS' }]) });
     expect(await worker.tick()).toBe(false); // höchstens einmal pro Minute nachsehen
     advance(60_000);
     for (let i = 0; i < 5 && (await worker.tick()); i++);
-    expect(claude.calls).toHaveLength(3);
+    expect(claude.calls).toHaveLength(4);
     expect(byFront('What')).toMatchObject({ frontDe: 'Was ist IaaS?' });
     expect(listJobs(db, deck.id).at(-1)).toMatchObject({ kind: 'translate', status: 'done' });
   });
 
   it('übersetzt neu, wenn eine offline gemachte Bearbeitung (alte Uhrzeit) erst nach der Übersetzung ankommt', async () => {
     const { db, drain, byFront } = await generated({
-      3: translated([{ n: 1, front: 'Was ist IaaS?', back: 'IaaS' }, { n: 2, front: '{{c1::V}} und {{c2::I}}', back: '' }]),
-      4: translated([{ n: 1, front: 'Was ist IaaS genau?', back: 'IaaS' }]),
+      4: translated([{ n: 1, front: 'Was ist IaaS?', back: 'IaaS' }, { n: 2, front: '{{c1::V}} und {{c2::I}}', back: '' }]),
+      5: translated([{ n: 1, front: 'Was ist IaaS genau?', back: 'IaaS' }]),
     });
     enqueueMissingTranslations(db, 2_000_000);
     await drain();
@@ -342,3 +363,75 @@ describe('Worker: deutsche Übersetzung', () => {
   });
 });
 
+
+describe('Worker: Lernpaket', () => {
+  it('prüft Übungen nach Typ, sortiert das Glossar und stuft Karten ein', async () => {
+    const { db, deck, claude, drain } = await setup();
+    enqueueDeck(db, deck.id);
+    await drain();
+    const kitCall = claude.calls[2]!;
+    expect(kitCall.model).toBe('opus');
+    expect(kitCall.prompt).toContain('1. Q1a → A');
+    const d = repo.getDeck(db, deck.id)!;
+    expect(d.status).toBe('ready');
+    expect(d.kit!.glossary.map((g) => g.term)).toEqual(['Alpha', 'Zeta']);
+    expect(d.kit!.glossary[1]!.slides).toEqual([2]);
+    expect(d.kit!.exercises.map((e) => e.type)).toEqual(['mc', 'tf', 'match', 'order']);
+    expect(d.kit!.exercises[2]!.options).toEqual([]); // match nutzt keine Optionen
+    expect(d.kit!.issues).toEqual([{ slides: [3], kind: 'Tippfehler', text: 'T' }]);
+    const ids = repo.listNotes(db, { deckId: deck.id, limit: 1000 }).map((n) => n.id);
+    // Karten 2 und 1 sind essentiell (99 gibt es nicht), alle anderen sind Zusatz.
+    expect(d.extraNotes).toEqual(ids.slice(2));
+  });
+
+  it('enqueueKits: nur Foliensätze mit Zusammenfassung, ohne doppelte Jobs, auf Wunsch nur fehlende', async () => {
+    const { db, deck, drain } = await setup();
+    const other = repo.createDeck(db, { moduleId: deck.moduleId, title: 'leer', pdfSha256: 'x' });
+    enqueueDeck(db, deck.id);
+    await drain();
+    expect(enqueueKits(db, deck.moduleId, 1, { onlyMissing: true })).toBe(0);
+    expect(enqueueKits(db, deck.moduleId)).toBe(1);
+    expect(enqueueKits(db, deck.moduleId)).toBe(0); // wartet schon
+    expect(listJobs(db, other.id)).toHaveLength(0);
+  });
+});
+
+describe('Lernpaket importieren und Kernkarten einstufen', () => {
+  const kit = (q: string) => ({
+    glossary: [{ term: 'T', def: 'D' }],
+    exercises: [{ id: 'x1', type: 'mc', diff: 1, q, options: ['a', 'b'], answers: [0] }],
+  });
+
+  it('ordnet über die Nummer am Titelanfang zu, sonst über den Titel; die Einstufung bleibt', async () => {
+    const { db, deck } = await setup();
+    repo.updateDeck(db, deck.id, { title: '5. Data gathering (Ch8)' });
+    const other = repo.createDeck(db, { moduleId: deck.moduleId, title: 'Projekt', pdfSha256: 'p' });
+    repo.setDeckExtraNotes(db, deck.id, ['n9']);
+    const r = importKits(db, deck.moduleId, {
+      format: 'naklearn-kit',
+      decks: [{ number: 5, title: 'egal', kit: kit('Q5') }, { title: 'projekt', kit: kit('QP') }, { number: 9, kit: kit('Q9') }],
+    });
+    expect(r.imported.map((x) => x.title)).toEqual(['5. Data gathering (Ch8)', 'Projekt']);
+    expect(r.unmatched).toEqual(['Nr. 9']);
+    const d = repo.getDeck(db, deck.id)!;
+    expect(d.kit!.exercises[0]).toMatchObject({ q: 'Q5', scenario: '', truth: null });
+    expect(d.extraNotes).toEqual(['n9']);
+    expect(repo.getDeck(db, other.id)!.kit!.glossary[0]).toMatchObject({ term: 'T', remember: '' });
+    expect(() => importKits(db, deck.moduleId, { format: 'x', decks: [] })).toThrow();
+  });
+
+  it('stuft nur Kernkarten ein (Sonnet), ohne das Lernpaket anzufassen', async () => {
+    const { db, deck, claude, drain } = await setup({ 4: { ok: true, output: { essential: [1] }, usage } });
+    enqueueDeck(db, deck.id);
+    await drain();
+    const before = repo.getDeck(db, deck.id)!.kit;
+    expect(enqueueEssential(db, deck.moduleId)).toBe(1);
+    expect(enqueueEssential(db, deck.moduleId)).toBe(0);
+    await drain();
+    expect(claude.calls[3]!.model).toBe('sonnet');
+    const ids = repo.listNotes(db, { deckId: deck.id, limit: 1000 }).map((n) => n.id);
+    const d = repo.getDeck(db, deck.id)!;
+    expect(d.extraNotes).toEqual(ids.slice(1));
+    expect(d.kit).toEqual(before);
+  });
+});

@@ -15,7 +15,7 @@ export function parseRoute(hash: string): Route {
   const params: Record<string, string> = Object.fromEntries(new URLSearchParams(query));
   const seg = pathPart!.split('/').filter(Boolean);
   if (seg.length === 0) return { name: 'home', params: {} };
-  if ((seg[0] === 'module' || seg[0] === 'deck') && seg[1]) return { name: seg[0], params: { id: seg[1] } };
+  if ((seg[0] === 'module' || seg[0] === 'deck') && seg[1]) return { name: seg[0], params: { ...params, id: seg[1] } };
   if (seg[0] === 'einladung' && seg[1]) return { name: 'invite', params: { token: seg[1] } };
   if (FIXED[seg[0]!]) return { name: FIXED[seg[0]!]!, params: {} };
   if (seg[0] === 'browse' || seg[0] === 'study' || seg[0] === 'sheet') return { name: seg[0], params };
@@ -24,7 +24,7 @@ export function parseRoute(hash: string): Route {
 
 export function href(name: RouteName, params: Record<string, string | undefined> = {}): string {
   if (name === 'home') return '#/';
-  if (name === 'module' || name === 'deck') return `#/${name}/${params.id}`;
+  if (name === 'module' || name === 'deck') return `#/${name}/${params.id}${params.tab ? `?tab=${params.tab}` : ''}`;
   if (name === 'invite') return `#/einladung/${params.token}`;
   if (PATH[name]) return `#/${PATH[name]}`;
   const q = new URLSearchParams();

@@ -80,7 +80,7 @@ export class LocalStore {
   private async studyRows(): Promise<QueueCard[]> {
     const rows = await this.db.all(
       `SELECT c.id AS card_id, c.ordinal, c.suspended, n.id AS note_id, n.position AS note_pos,
-              d.id AS deck_id, d.position AS deck_pos, d.module_id, s.json, s.first_reviewed_at
+              d.id AS deck_id, d.position AS deck_pos, d.module_id, s.json, s.first_reviewed_at, m.essential_only
        FROM card c
        JOIN note n ON n.id = c.note_id
        JOIN deck d ON d.id = n.deck_id
@@ -88,12 +88,17 @@ export class LocalStore {
        LEFT JOIN card_state s ON s.card_id = c.id
        WHERE c.deleted = 0 AND n.deleted = 0 AND d.deleted = 0 AND m.deleted = 0`,
     );
+    // „Nur essentielle Karten“: nicht klausurrelevante Karten zählen wie zurückgestellt.
+    const extra = new Set<string>((await this.db.all(
+      `SELECT d.extra_notes FROM deck d JOIN module m ON m.id = d.module_id
+       WHERE m.essential_only = 1 AND d.deleted = 0 AND d.extra_notes IS NOT NULL`,
+    )).flatMap((r: Row) => JSON.parse(r.extra_notes) as string[]));
     return rows.map((r: Row) => ({
       cardId: r.card_id, noteId: r.note_id, deckId: r.deck_id, moduleId: r.module_id,
       sortKey: [r.deck_pos, r.note_pos, r.ordinal] as [number, number, number],
       state: r.json ? (JSON.parse(r.json) as CardState) : emptyState(),
       firstReviewedAt: r.first_reviewed_at ?? null,
-      suspended: !!r.suspended,
+      suspended: !!r.suspended || (!!r.essential_only && extra.has(r.note_id)),
     }));
   }
 
@@ -196,7 +201,7 @@ export class LocalStore {
     });
   }
 
-  async updateModule(id: string, patch: { examDate?: string | null; newPerDay?: number }): Promise<void> {
+  async updateModule(id: string, patch: { examDate?: string | null; newPerDay?: number; essentialOnly?: boolean }): Promise<void> {
     const [row] = await this.db.all('SELECT * FROM module WHERE id = ?', [id]);
     if (!row) throw new Error('Modul nicht gefunden');
     if (patch.examDate !== undefined && patch.examDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(patch.examDate)) {
@@ -204,7 +209,8 @@ export class LocalStore {
     }
     const m = { ...toModule(row), ...patch };
     const newPerDay = Math.min(500, Math.max(0, Math.round(Number(m.newPerDay) || 0)));
-    await this.db.run('UPDATE module SET exam_date = ?, new_per_day = ?, updated_at = ?, dirty = 1 WHERE id = ?', [m.examDate, newPerDay, await this.editTime('module', id), id]);
+    await this.db.run('UPDATE module SET exam_date = ?, new_per_day = ?, essential_only = ?, updated_at = ?, dirty = 1 WHERE id = ?',
+      [m.examDate, newPerDay, m.essentialOnly ? 1 : 0, await this.editTime('module', id), id]);
   }
 
   async overview(): Promise<StoreOverview> {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Overview } from '../api.ts';
-import { TopNav } from '../me.tsx';
+import { AppPage } from '../me.tsx';
 import { href, navigate } from '../router.ts';
 
 export function Home() {
@@ -18,42 +18,39 @@ export function Home() {
   const totalDue = ov?.modules.reduce((s, m) => s + m.dueToday, 0) ?? 0;
 
   return (
-    <main className="page">
-      <TopNav />
-      <header className="topbar">
-        <h1>NAKLearn</h1>
-        {ov && <span className="muted">Heute gelernt: {ov.studiedToday} · Serie: {ov.streak} {ov.streak === 1 ? 'Tag' : 'Tage'}</span>}
-      </header>
-      {error && <p className="error">{error}</p>}
-
-      <section className="hero">
-        <button className="primary big" disabled={totalDue === 0} onClick={() => navigate('study', { title: 'Heute' })}>
-          Heute lernen · {totalDue} Karten
+    <AppPage selected="home">
+      <div className="view-head">
+        <h2>Heute</h2>
+        <p>Alle fälligen Karten deiner Module in einer Sitzung, die nächste Prüfung zuerst. Glossar, Übungen und Quiz findest du im jeweiligen Modul.</p>
+      </div>
+      {error && <p className="fb bad">{error}</p>}
+      {ov && (
+        <div className="kpis">
+          <div className="kpi"><b>{totalDue}</b><span>Karten heute fällig</span></div>
+          <div className="kpi"><b>{ov.studiedToday}</b><span>heute gelernt</span></div>
+          <div className="kpi"><b>{ov.streak}</b><span>{ov.streak === 1 ? 'Tag' : 'Tage'} in Folge</span></div>
+        </div>
+      )}
+      <div className="row">
+        <button className="btn primary big" disabled={totalDue === 0} onClick={() => navigate('study', { title: 'Heute' })}>
+          {totalDue ? `Heute lernen · ${totalDue} Karten` : 'Für heute ist alles erledigt'}
         </button>
-        <a href={href('browse')}>Alle Karten durchsuchen</a>
-      </section>
+      </div>
 
-      <section className="grid">
-        {ov?.modules.map((m) => (
-          <a key={m.moduleId} className="tile" href={href('module', { id: m.moduleId })}>
-            <div className="tile-head">
+      <h3 className="section-h">Deine Module</h3>
+      <div className="module-grid">
+        {ov?.modules.map((m, i) => (
+          <a key={m.moduleId} className="module-card" data-topic={(i % 10) + 1} href={href('module', { id: m.moduleId })}>
+            <div className="module-card-head">
               <strong>{m.name}</strong>
-              <span className="badge">{m.language.toUpperCase()}</span>
+              {m.daysToExam !== null && <span className="tag exam">{m.daysToExam === 0 ? 'Prüfung heute' : `Prüfung in ${m.daysToExam} ${m.daysToExam === 1 ? 'Tag' : 'Tagen'}`}</span>}
             </div>
-            <div className="counts">
-              <span className="count-new">{m.new} neu</span>
-              <span className="count-learning">{m.learning} lernend</span>
-              <span className="count-review">{m.review} wdh.</span>
-            </div>
-            <div className="progress"><div style={{ width: `${m.seenPct}%` }} /></div>
-            <div className="muted small">
-              {m.seenPct}% gesehen · heute {m.dueToday} fällig
-              {m.daysToExam !== null && <> · Prüfung in {m.daysToExam} {m.daysToExam === 1 ? 'Tag' : 'Tagen'}</>}
-            </div>
-            {m.warn && <div className="warn small">⚠ {m.newTarget} neue Karten/Tag nötig, um bis 3 Tage vor der Prüfung alles zu sehen</div>}
+            <div className="meter wide" aria-hidden="true"><i style={{ width: `${m.seenPct}%` }} /></div>
+            <p className="hint">{m.seenPct} % gesehen · {m.dueToday} fällig · {m.new} neu · {m.review} in Wiederholung</p>
+            {m.warn && <p className="hint warn">{m.newTarget} neue Karten pro Tag nötig, um bis drei Tage vor der Prüfung alles zu sehen.</p>}
           </a>
         ))}
-      </section>
-    </main>
+      </div>
+    </AppPage>
   );
 }

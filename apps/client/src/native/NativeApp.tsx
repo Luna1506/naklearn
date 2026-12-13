@@ -37,7 +37,7 @@ export function NativeApp({ store, images, sync }: { store: LocalStore; images: 
 
   switch (route.name) {
     case 'module':
-      return <NativeModule key={version} store={store} id={route.params.id!} />;
+      return <NativeModule key={version} store={store} id={route.params.id!} tab={route.params.tab} state={state} />;
     case 'sheet':
       return (
         <NativeSheet key={version} store={store} moduleId={route.params.moduleId!} deckId={route.params.deckId}

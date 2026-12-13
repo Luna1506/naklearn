@@ -93,3 +93,20 @@ describe('Modulauswahl', () => {
     expect(lunaDeckSeq).toBeLessThan(seqBefore);
   });
 });
+
+describe('nur essentielle Karten', () => {
+  it('blendet Zusatzkarten nur für die Person mit Schalter aus; alte Apps setzen ihn beim Sync nicht zurück', () => {
+    const { db, luna, mia, mod, deck } = setup();
+    const notes = repo.listNotes(db, { deckId: deck.id });
+    repo.setDeckKit(db, deck.id, { glossary: [], exercises: [], issues: [], createdAt: 1 }, [notes[1]!.id]);
+    repo.updateMembership(db, luna, mod.id, { essentialOnly: true }, 10);
+    expect(repo.getMyModule(db, luna, mod.id)!.essentialOnly).toBe(true);
+    expect(getOverview(db, luna, NOW).modules[0]!.total).toBe(1);
+    expect(getOverview(db, mia, NOW).modules[0]!.total).toBe(2);
+
+    const m = repo.getMyModule(db, luna, mod.id)!;
+    const { essentialOnly: _old, ...oldApp } = m;
+    applyPush(db, luna, { ...emptyPush(), modules: [{ ...oldApp, newPerDay: 5, updatedAt: m.updatedAt + 1 }] });
+    expect(repo.getMyModule(db, luna, mod.id)).toMatchObject({ newPerDay: 5, essentialOnly: true });
+  });
+});

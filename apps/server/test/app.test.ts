@@ -105,7 +105,7 @@ describe('HTTP-API', () => {
     expect(repo.listNotes(db, { deckId: deck.id })).toHaveLength(0);
     const detail = (await app.inject({ method: 'GET', url: `/api/decks/${deck.id}` })).json();
     expect(detail.deck.summary).toBeNull();
-    expect(detail.jobs.map((j: { kind: string }) => j.kind)).toEqual(['summary', 'cards']);
+    expect(detail.jobs.map((j: { kind: string }) => j.kind)).toEqual(['summary', 'cards', 'kit']);
   });
 
   it('POST /api/sync validiert und liefert Pull-Daten', async () => {

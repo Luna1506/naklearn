@@ -1,4 +1,4 @@
-import type { Card, Deck, Module, Note, RevlogEntry } from './types.ts';
+import type { Card, Deck, Module, Note, RevlogEntry, StudyKit } from './types.ts';
 
 // SQLite-Zeilen sind untypisiert; die Mapper sind die einzige Stelle, die snake_case kennt.
 type Row = Record<string, any>;
@@ -11,12 +11,13 @@ export interface SlideRow {
 
 export const toModule = (r: Row): Module => ({
   id: r.id, name: r.name, language: r.language, examDate: r.exam_date ?? null,
-  newPerDay: r.new_per_day, overview: r.overview ?? null, deleted: !!r.deleted, updatedAt: r.updated_at,
+  newPerDay: r.new_per_day, essentialOnly: !!r.essential_only, overview: r.overview ?? null, deleted: !!r.deleted, updatedAt: r.updated_at,
 });
 
 export const toDeck = (r: Row): Deck => ({
   id: r.id, moduleId: r.module_id, title: r.title, pdfSha256: r.pdf_sha256, pageCount: r.page_count,
-  status: r.status, error: r.error ?? null, summary: r.summary ?? null, position: r.position,
+  status: r.status, error: r.error ?? null, summary: r.summary ?? null,
+  kit: r.kit ? (JSON.parse(r.kit) as StudyKit) : null, extraNotes: r.extra_notes ? JSON.parse(r.extra_notes) : [], position: r.position,
   deleted: !!r.deleted, updatedAt: r.updated_at,
 });
 

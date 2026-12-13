@@ -9,7 +9,7 @@ import { z, ZodError } from 'zod';
 import type { Db } from './db.ts';
 import { ChatInput, type Chat } from './chat.ts';
 import type { OverviewService } from './overview.ts';
-import { enqueueDeck, enqueueGaps, listJobs, regenerateDeck, retryJob, type Worker } from './generation.ts';
+import { enqueueDeck, enqueueEssential, enqueueGaps, enqueueKits, importKits, listJobs, regenerateDeck, retryJob, type Worker } from './generation.ts';
 import * as repo from './repo.ts';
 import { answer, getNext, getOverview, undo } from './study.ts';
 import { applyPush, pullSince } from './sync.ts';
@@ -26,6 +26,7 @@ const ModuleInput = z.object({
   language: z.enum(['en', 'de']),
   examDate: DateStr.nullable().optional(),
   newPerDay: z.number().int().min(0).max(500).optional(),
+  essentialOnly: z.boolean().optional(),
 });
 const ModulePatch = ModuleInput.partial();
 const IdParam = z.object({ id: z.string().min(1) });
@@ -139,9 +140,13 @@ export function buildApp(deps: {
     const mine = repo.getMyModule(db, uid, id);
     const decks = repo.listDecks(db, id).map((d) => ({ ...d, noteCount: repo.countNotes(db, d.id) }));
     const overview = deps.overview?.status(id) ?? { running: false, error: null };
+    const { n: kitPending } = db.prepare(
+      `SELECT COUNT(*) AS n FROM job j JOIN deck d ON d.id = j.deck_id
+       WHERE d.module_id = ? AND d.deleted = 0 AND j.kind IN ('kit', 'essential') AND j.status IN ('queued', 'running')`,
+    ).get(id) as { n: number };
     return {
       module: mine ?? shared, decks, mine: !!mine, memberCount: repo.memberIds(db, id).length,
-      overviewRunning: overview.running, overviewError: overview.error,
+      overviewRunning: overview.running, overviewError: overview.error, kitPending,
     };
   });
 
@@ -165,14 +170,14 @@ export function buildApp(deps: {
     const uid = me(req).id;
     must(repo.getModule(db, id), 'Modul');
     const patch = ModulePatch.parse(req.body);
-    const personal = patch.examDate !== undefined || patch.newPerDay !== undefined;
+    const personal = patch.examDate !== undefined || patch.newPerDay !== undefined || patch.essentialOnly !== undefined;
     if (personal && !repo.getMyModule(db, uid, id)) {
       throw Object.assign(new Error('Erst zu deinen Modulen hinzufügen'), { statusCode: 409 });
     }
     if (patch.name !== undefined || patch.language !== undefined) {
       repo.updateModule(db, id, { ...(patch.name !== undefined && { name: patch.name }), ...(patch.language !== undefined && { language: patch.language }) }, now());
     }
-    if (personal) repo.updateMembership(db, uid, id, { examDate: patch.examDate, newPerDay: patch.newPerDay }, now());
+    if (personal) repo.updateMembership(db, uid, id, { examDate: patch.examDate, newPerDay: patch.newPerDay, essentialOnly: patch.essentialOnly }, now());
     return repo.getMyModule(db, uid, id) ?? repo.getModule(db, id)!;
   });
 
@@ -263,6 +268,36 @@ export function buildApp(deps: {
     regenerateDeck(db, id, now(), { includeReviewed });
     worker.wake();
     return { ok: true };
+  });
+
+  /** Lernpaket (Glossar, Übungen, Kernkarten) für alle Foliensätze des Moduls erzeugen, auf Wunsch nur fehlende. */
+  app.post('/api/modules/:id/kits', async (req) => {
+    const { id } = IdParam.parse(req.params);
+    must(repo.getModule(db, id), 'Modul');
+    const { onlyMissing } = z.object({ onlyMissing: z.boolean().optional() }).parse(req.body ?? {});
+    const queued = enqueueKits(db, id, now(), { onlyMissing });
+    worker.wake();
+    return { queued };
+  });
+
+  /** Lernpaket aus Datei (Format „naklearn-kit“) übernehmen; die Einstufung der Karten bleibt. */
+  app.post('/api/modules/:id/kits/import', { bodyLimit: 20 * 1024 * 1024 }, async (req, reply) => {
+    const { id } = IdParam.parse(req.params);
+    must(repo.getModule(db, id), 'Modul');
+    try {
+      return importKits(db, id, req.body);
+    } catch (e) {
+      return reply.code(400).send({ error: e instanceof z.ZodError ? 'Datei ist kein gültiges Lernpaket' : String((e as Error).message) });
+    }
+  });
+
+  /** Nur die Kernkarten einstufen lassen (ein Sonnet-Aufruf je Foliensatz). */
+  app.post('/api/modules/:id/essential', async (req) => {
+    const { id } = IdParam.parse(req.params);
+    must(repo.getModule(db, id), 'Modul');
+    const queued = enqueueEssential(db, id, now());
+    worker.wake();
+    return { queued };
   });
 
   app.post('/api/decks/:id/gaps', async (req) => {

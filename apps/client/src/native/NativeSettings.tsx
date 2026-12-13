@@ -1,7 +1,6 @@
 import type { LocalStore } from '@naklearn/store';
 import { useEffect, useState } from 'react';
-import { href } from '../router.ts';
-import { syncLabel } from './NativeHome.tsx';
+import { NativeShell } from './NativeHome.tsx';
 import type { SyncController, SyncState } from './controller.ts';
 import { DEFAULT_SERVER } from './transport.ts';
 
@@ -20,18 +19,14 @@ export function NativeSettings({ store, sync, state }: { store: LocalStore; sync
   useEffect(refresh, [sync, state.phase]);
 
   return (
-    <main className="page native">
-      <header className="topbar">
-        <a href={href('home')}>←</a>
-        <h1>Einstellungen</h1>
-      </header>
-      <p className={`sync-status ${state.phase}`}>{syncLabel(state)}</p>
+    <NativeShell selected="settings" state={state}>
+      <div className="view-head"><h2>Einstellungen</h2></div>
       {account ? (
-        <section className="card-form">
-          <h2>Angemeldet als {account.name ?? '–'}</h2>
-          <button className="full" onClick={() => void sync.sync()} disabled={state.phase === 'syncing'}>Jetzt synchronisieren</button>
+        <section className="panel card-form">
+          <h3>Angemeldet als {account.name ?? '–'}</h3>
+          <button className="btn full" onClick={() => void sync.sync()} disabled={state.phase === 'syncing'}>Jetzt synchronisieren</button>
           <button
-            className="full danger"
+            className="btn full danger"
             onClick={async () => {
               setBusy(true);
               let r = await sync.logout();
@@ -48,9 +43,9 @@ export function NativeSettings({ store, sync, state }: { store: LocalStore; sync
           </button>
         </section>
       ) : (
-        <section className="card-form">
-          <h2>Anmelden</h2>
-          <p className="muted small">Mit deinem NAKLearn-Namen und Passwort (Einladung von Luna).</p>
+        <section className="panel card-form">
+          <h3>Anmelden</h3>
+          <p className="hint">Mit deinem NAKLearn-Namen und Passwort (Einladung von Luna).</p>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -71,12 +66,12 @@ export function NativeSettings({ store, sync, state }: { store: LocalStore; sync
             {advanced
               ? <label>Server-Adresse <input value={url} onChange={(e) => setUrl(e.target.value)} /></label>
               : <button type="button" className="link" onClick={() => setAdvanced(true)}>Erweitert</button>}
-            <button className="primary full" disabled={busy || !name || !password || !/^https?:\/\//.test(url)}>Anmelden</button>
+            <button className="btn primary full" disabled={busy || !name || !password || !/^https?:\/\//.test(url)}>Anmelden</button>
           </form>
         </section>
       )}
-      {msg && <p className="info small">{msg}</p>}
-      <p className="muted small">Geräte-ID: {store.deviceId}</p>
-    </main>
+      {msg && <p className="hint">{msg}</p>}
+      <p className="hint">Geräte-ID: {store.deviceId}</p>
+    </NativeShell>
   );
 }

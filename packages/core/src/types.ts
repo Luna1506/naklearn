@@ -12,6 +12,8 @@ export interface Module {
   language: Language;
   examDate: string | null; // YYYY-MM-DD
   newPerDay: number;
+  /** Persönlich: nur klausurrelevante Karten lernen (Karten aus `Deck.extraNotes` fallen weg). */
+  essentialOnly: boolean;
   /** Übersicht über alle Lernzettel des Moduls (Markdown), null = noch nicht erzeugt. Schreibt nur der Server. */
   overview: string | null;
   deleted: boolean;
@@ -28,6 +30,10 @@ export interface Deck {
   error: string | null;
   /** Prüfungsorientierte Zusammenfassung (Markdown), Grundlage der Karten. */
   summary: string | null;
+  /** Glossar, Übungen und Hinweise (null = noch nicht erzeugt). Schreibt nur der Server. */
+  kit: StudyKit | null;
+  /** Notes, die nicht klausurrelevant sind (leer = alle bzw. noch nicht eingestuft). */
+  extraNotes: string[];
   position: number;
   deleted: boolean;
   updatedAt: number;
@@ -122,4 +128,48 @@ export interface StudyCard {
   /** Rohinhalt der Note zum Bearbeiten. */
   noteFront: string;
   noteBack: string;
+}
+
+export interface GlossaryEntry {
+  term: string;
+  def: string;
+  /** „Merken“: worauf es in der Klausur ankommt, leer = nichts Besonderes. */
+  remember: string;
+  example: string;
+  related: string[];
+  slides: number[];
+}
+
+/** mc/scenario/data: genau eine richtige Antwort, ms: mehrere. Optionen stehen in beliebiger Reihenfolge. */
+export type ExerciseType = 'mc' | 'ms' | 'tf' | 'cloze' | 'match' | 'order' | 'scenario' | 'data';
+
+export interface Exercise {
+  id: string;
+  type: ExerciseType;
+  diff: 1 | 2 | 3;
+  /** Frage; bei tf die Aussage, bei cloze der Text mit {{Antwort|Alternative}}. */
+  q: string;
+  scenario: string;
+  table: { head: string[]; rows: string[][] } | null;
+  options: string[];
+  answers: number[];
+  truth: boolean | null;
+  pairs: [string, string][];
+  /** order: Schritte in richtiger Reihenfolge. */
+  items: string[];
+  explain: string;
+  slides: number[];
+}
+
+export interface SlideIssue {
+  slides: number[];
+  kind: string;
+  text: string;
+}
+
+export interface StudyKit {
+  glossary: GlossaryEntry[];
+  exercises: Exercise[];
+  issues: SlideIssue[];
+  createdAt: number;
 }

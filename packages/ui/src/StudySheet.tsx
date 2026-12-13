@@ -142,7 +142,7 @@ export function StudySheet({
             {decks.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
           </select>
         )}
-        <input type="search" placeholder="Lernzettel durchsuchen …" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Lernzettel durchsuchen" />
+        <input type="search" placeholder="Lernzettel durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Lernzettel durchsuchen" />
         <button onClick={() => setOpen(new Set(shown.map((s) => s.key)))}>Alles aufklappen</button>
         <button onClick={() => setOpen(new Set())}>Alles zuklappen</button>
         <button aria-pressed={quiz} className={quiz ? 'primary' : ''} onClick={() => startQuiz(!quiz)}

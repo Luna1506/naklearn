@@ -72,4 +72,11 @@ export const CORE_MIGRATIONS: string[] = [
   `
   ALTER TABLE module ADD COLUMN overview TEXT;
   `,
+  // Lernpaket je Foliensatz (Glossar, Übungen, Hinweise; schreibt nur der Server) und der persönliche Schalter
+  // „nur essentielle Karten“. extra_notes = JSON-Liste der Notes, die nicht klausurrelevant sind.
+  `
+  ALTER TABLE deck ADD COLUMN kit TEXT;
+  ALTER TABLE deck ADD COLUMN extra_notes TEXT;
+  ALTER TABLE module ADD COLUMN essential_only INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

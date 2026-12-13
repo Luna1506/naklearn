@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Person } from '../api.ts';
-import { TopNav, useMe } from '../me.tsx';
+import { AppPage, useMe } from '../me.tsx';
 
 export function PeoplePage() {
   const me = useMe();
@@ -16,8 +16,7 @@ export function PeoplePage() {
     void navigator.clipboard?.writeText(url).then(() => setMsg('Link kopiert.'), () => {});
   };
   return (
-    <main className="page">
-      <TopNav />
+    <AppPage selected="people">
       <header className="topbar">
         <h1>Personen</h1>
         <button className="primary" onClick={async () => show('Einladungslink (7 Tage, einmal benutzbar)', (await api.invite()).url)}>Person einladen</button>
@@ -52,6 +51,6 @@ export function PeoplePage() {
           ))}
         </tbody>
       </table>
-    </main>
+    </AppPage>
   );
 }

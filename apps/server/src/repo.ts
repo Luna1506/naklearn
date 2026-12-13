@@ -1,7 +1,7 @@
 import {
   clozeOrdinals, emptyState, newId, toCard, toDeck, toModule, toNote, toRevlog,
   type Card, type CardState, type Deck, type DeckStatus, type Language, type Module, type Note,
-  type NoteKind, type NoteSource, type QueueCard, type RevlogEntry, type Slide,
+  type NoteKind, type NoteSource, type QueueCard, type RevlogEntry, type Slide, type StudyKit,
 } from '@naklearn/core';
 import { tx, type Db } from './db.ts';
 
@@ -25,11 +25,15 @@ export function listModules(db: Db): Module[] {
   return (db.prepare('SELECT * FROM module WHERE deleted = 0 ORDER BY name').all() as Row[]).map(toModule);
 }
 
-const toMyModule = (r: Row): Module => ({
-  ...toModule(r), examDate: r.ms_exam_date ?? null, newPerDay: r.ms_new_per_day, updatedAt: Math.max(r.updated_at, r.ms_updated_at),
+export const toMyModule = (r: Row): Module => ({
+  ...toModule(r), examDate: r.ms_exam_date ?? null, newPerDay: r.ms_new_per_day, essentialOnly: !!r.ms_essential_only,
+  updatedAt: Math.max(r.updated_at, r.ms_updated_at),
 });
 
-const MY_MODULES = `SELECT m.*, ms.exam_date AS ms_exam_date, ms.new_per_day AS ms_new_per_day, ms.updated_at AS ms_updated_at
+/** Persönliche Spalten der Mitgliedschaft (ms) für eine Abfrage mit `module m`. */
+export const MS_COLUMNS = 'ms.exam_date AS ms_exam_date, ms.new_per_day AS ms_new_per_day, ms.essential_only AS ms_essential_only, ms.updated_at AS ms_updated_at';
+
+const MY_MODULES = `SELECT m.*, ${MS_COLUMNS}
   FROM module m JOIN membership ms ON ms.module_id = m.id AND ms.user_id = ? WHERE m.deleted = 0`;
 
 export function getMyModule(db: Db, userId: string, id: string): Module | undefined {
@@ -138,13 +142,14 @@ export function leaveModule(db: Db, userId: string, moduleId: string): void {
 }
 
 export function updateMembership(
-  db: Db, userId: string, moduleId: string, patch: { examDate?: string | null; newPerDay?: number }, now: number,
+  db: Db, userId: string, moduleId: string, patch: { examDate?: string | null; newPerDay?: number; essentialOnly?: boolean }, now: number,
 ): void {
   const cur = getMyModule(db, userId, moduleId);
   if (!cur) throw new Error('Modul ist nicht in deinen Modulen');
   tx(db, () => {
-    db.prepare('UPDATE membership SET exam_date = ?, new_per_day = ?, updated_at = ? WHERE user_id = ? AND module_id = ?')
-      .run(patch.examDate !== undefined ? patch.examDate : cur.examDate, patch.newPerDay ?? cur.newPerDay, now, userId, moduleId);
+    db.prepare('UPDATE membership SET exam_date = ?, new_per_day = ?, essential_only = ?, updated_at = ? WHERE user_id = ? AND module_id = ?')
+      .run(patch.examDate !== undefined ? patch.examDate : cur.examDate, patch.newPerDay ?? cur.newPerDay,
+        (patch.essentialOnly ?? cur.essentialOnly) ? 1 : 0, now, userId, moduleId);
     db.prepare('UPDATE module SET seq = ? WHERE id = ?').run(nextSeq(db), moduleId);
   });
 }
@@ -192,6 +197,16 @@ export function updateDeck(
     'UPDATE deck SET title = ?, status = ?, error = ?, page_count = ?, summary = ?, updated_at = ?, seq = ? WHERE id = ?',
   ).run(next.title, next.status, next.error, next.pageCount, next.summary, now, nextSeq(db), id);
   return getDeck(db, id)!;
+}
+
+/** Schreibt Lernpaket und Einstufung. Neue seq (Geräte laden sie), `updated_at` bleibt wie bei Übersetzungen. */
+export function setDeckKit(db: Db, id: string, kit: StudyKit, extraNotes: string[]): void {
+  db.prepare('UPDATE deck SET kit = ?, extra_notes = ?, seq = ? WHERE id = ? AND deleted = 0')
+    .run(JSON.stringify(kit), JSON.stringify(extraNotes), nextSeq(db), id);
+}
+
+export function setDeckExtraNotes(db: Db, id: string, extraNotes: string[]): void {
+  db.prepare('UPDATE deck SET extra_notes = ?, seq = ? WHERE id = ? AND deleted = 0').run(JSON.stringify(extraNotes), nextSeq(db), id);
 }
 
 export function deleteDeck(db: Db, id: string, now = Date.now()): void {
@@ -407,7 +422,7 @@ export function saveCardState(db: Db, userId: string, cardId: string, state: Car
 export function studyRows(db: Db, userId: string): QueueCard[] {
   const rows = db.prepare(
     `SELECT c.id AS card_id, c.ordinal, COALESCE(f.suspended, 0) AS suspended, n.id AS note_id, n.position AS note_pos,
-            d.id AS deck_id, d.position AS deck_pos, d.module_id, s.json, s.first_reviewed_at
+            d.id AS deck_id, d.position AS deck_pos, d.module_id, s.json, s.first_reviewed_at, ms.essential_only
      FROM card c
      JOIN note n ON n.id = c.note_id
      JOIN deck d ON d.id = n.deck_id
@@ -417,6 +432,11 @@ export function studyRows(db: Db, userId: string): QueueCard[] {
      LEFT JOIN card_flag f ON f.card_id = c.id AND f.user_id = ?
      WHERE c.deleted = 0 AND n.deleted = 0 AND d.deleted = 0 AND m.deleted = 0`,
   ).all(userId, userId, userId) as Row[];
+  // „Nur essentielle Karten“: nicht klausurrelevante Karten zählen wie zurückgestellt.
+  const extra = new Set<string>((db.prepare(
+    `SELECT d.extra_notes FROM deck d JOIN membership ms ON ms.module_id = d.module_id AND ms.user_id = ?
+     WHERE ms.essential_only = 1 AND d.deleted = 0 AND d.extra_notes IS NOT NULL`,
+  ).all(userId) as Row[]).flatMap((r) => JSON.parse(r.extra_notes) as string[]));
   return rows.map((r) => ({
     cardId: r.card_id,
     noteId: r.note_id,
@@ -425,7 +445,7 @@ export function studyRows(db: Db, userId: string): QueueCard[] {
     sortKey: [r.deck_pos, r.note_pos, r.ordinal] as [number, number, number],
     state: r.json ? (JSON.parse(r.json) as CardState) : emptyState(),
     firstReviewedAt: r.first_reviewed_at ?? null,
-    suspended: !!r.suspended,
+    suspended: !!r.suspended || (!!r.essential_only && extra.has(r.note_id)),
   }));
 }
 

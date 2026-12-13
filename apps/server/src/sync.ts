@@ -4,7 +4,7 @@ import {
 } from '@naklearn/core';
 import { tx, type Db } from './db.ts';
 import {
-  deleteModule, getMyModule, insertRevlog, leaveModule, memberIds, nextSeq, revlogOwner, setCardFlag, updateMembership,
+  MS_COLUMNS, deleteModule, getMyModule, insertRevlog, leaveModule, memberIds, nextSeq, revlogOwner, setCardFlag, toMyModule, updateMembership,
 } from './repo.ts';
 import { recomputeCard } from './study.ts';
 
@@ -65,7 +65,7 @@ export function applyPush(db: Db, userId: string, push: SyncPush): void {
       // Gemeinsame Felder (Name, Sprache) schreibt nie ein Gerät; nur die persönliche Mitgliedschaft (LWW).
       const ms = db.prepare('SELECT updated_at FROM membership WHERE user_id = ? AND module_id = ?').get(userId, m.id) as { updated_at: number };
       // Abgelehnt: neue seq, damit das Gerät die maßgebliche Version zieht.
-      if (m.updatedAt > ms.updated_at) updateMembership(db, userId, m.id, { examDate: m.examDate, newPerDay: m.newPerDay }, m.updatedAt);
+      if (m.updatedAt > ms.updated_at) updateMembership(db, userId, m.id, { examDate: m.examDate, newPerDay: m.newPerDay, essentialOnly: m.essentialOnly }, m.updatedAt);
       else bump(db, 'module', m.id);
     }
     for (const n of push.notes) {
@@ -122,12 +122,12 @@ export function pullSince(db: Db, userId: string, cursor: number, limit = SYNC_P
   };
   const MINE = 'IN (SELECT module_id FROM membership WHERE user_id = ?)';
   add('modules', db.prepare(
-    `SELECT m.*, ms.exam_date AS ms_exam_date, ms.new_per_day AS ms_new_per_day, ms.updated_at AS ms_updated_at
+    `SELECT m.*, ${MS_COLUMNS}
      FROM module m LEFT JOIN membership ms ON ms.module_id = m.id AND ms.user_id = ?
      WHERE m.seq > ? ORDER BY m.seq LIMIT ?`,
   ).all(userId, cursor, n) as Row[], (r) => (r.ms_updated_at == null
     ? { ...toModule(r), deleted: true }
-    : { ...toModule(r), examDate: r.ms_exam_date ?? null, newPerDay: r.ms_new_per_day, updatedAt: Math.max(r.updated_at, r.ms_updated_at) }));
+    : toMyModule(r)));
   add('decks', db.prepare(`SELECT * FROM deck WHERE module_id ${MINE} AND seq > ? ORDER BY seq LIMIT ?`).all(userId, cursor, n) as Row[], toDeck);
   add('slides', db.prepare(
     `SELECT s.* FROM slide s JOIN deck d ON d.id = s.deck_id WHERE d.module_id ${MINE} AND s.seq > ? ORDER BY s.seq LIMIT ?`,

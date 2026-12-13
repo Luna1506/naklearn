@@ -129,7 +129,7 @@ describe('StudyView', () => {
     await screen.findByText('Frage 1');
     fireEvent.click(screen.getByRole('button', { name: /Antwort zeigen/ }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Einfach/ })); });
-    expect(await screen.findByText(/Geschafft/)).toBeTruthy();
+    expect(await screen.findByText(/Für heute erledigt/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Rückgängig/ })); });
     expect(src.undo).toHaveBeenCalledWith('r-1');
   });

@@ -35,20 +35,23 @@ async function applyPull(store: LocalStore, pull: SyncPull): Promise<void> {
       continue;
     }
     await db.run(
-      `INSERT INTO module (id, name, language, exam_date, new_per_day, overview, deleted, updated_at, dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+      `INSERT INTO module (id, name, language, exam_date, new_per_day, essential_only, overview, deleted, updated_at, dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, language = excluded.language, exam_date = excluded.exam_date,
-         new_per_day = excluded.new_per_day, overview = excluded.overview, deleted = excluded.deleted, updated_at = excluded.updated_at, dirty = 0`,
-      [m.id, m.name, m.language, m.examDate, m.newPerDay, m.overview, m.deleted ? 1 : 0, m.updatedAt],
+         new_per_day = excluded.new_per_day, essential_only = excluded.essential_only, overview = excluded.overview,
+         deleted = excluded.deleted, updated_at = excluded.updated_at, dirty = 0`,
+      [m.id, m.name, m.language, m.examDate, m.newPerDay, m.essentialOnly ? 1 : 0, m.overview, m.deleted ? 1 : 0, m.updatedAt],
     );
   }
   for (const d of pull.decks) {
     await db.run(
-      `INSERT INTO deck (id, module_id, title, pdf_sha256, page_count, status, error, summary, position, deleted, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO deck (id, module_id, title, pdf_sha256, page_count, status, error, summary, kit, extra_notes, position, deleted, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET module_id = excluded.module_id, title = excluded.title, page_count = excluded.page_count,
-         status = excluded.status, error = excluded.error, summary = excluded.summary, position = excluded.position,
-         deleted = excluded.deleted, updated_at = excluded.updated_at`,
-      [d.id, d.moduleId, d.title, d.pdfSha256, d.pageCount, d.status, d.error, d.summary, d.position, d.deleted ? 1 : 0, d.updatedAt],
+         status = excluded.status, error = excluded.error, summary = excluded.summary, kit = excluded.kit,
+         extra_notes = excluded.extra_notes, position = excluded.position, deleted = excluded.deleted, updated_at = excluded.updated_at`,
+      [d.id, d.moduleId, d.title, d.pdfSha256, d.pageCount, d.status, d.error, d.summary,
+        d.kit ? JSON.stringify(d.kit) : null, JSON.stringify(d.extraNotes ?? []), d.position, d.deleted ? 1 : 0, d.updatedAt],
     );
   }
   for (const s of pull.slides) {

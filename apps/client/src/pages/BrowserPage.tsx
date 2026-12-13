@@ -2,6 +2,7 @@ import type { NoteKind } from '@naklearn/core';
 import { Markdown, NoteEditor } from '@naklearn/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type NoteListItem } from '../api.ts';
+import { AppPage } from '../me.tsx';
 import { href } from '../router.ts';
 
 export function BrowserPage({ params }: { params: Record<string, string> }) {
@@ -27,14 +28,14 @@ export function BrowserPage({ params }: { params: Record<string, string> }) {
   const back = params.deckId ? href('deck', { id: params.deckId }) : params.moduleId ? href('module', { id: params.moduleId }) : href('home');
 
   return (
-    <main className="page">
+    <AppPage selected="browse">
       <header className="topbar">
         <a href={back}>← Zurück</a>
         <h1>Karten-Browser</h1>
       </header>
       {error && <p className="error">{error}</p>}
       <div className="row">
-        <input placeholder="Suchen …" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <input placeholder="Karten durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <select value={kind} onChange={(e) => setKind(e.target.value as NoteKind | '')}>
           <option value="">Alle Typen</option>
           <option value="qa">Frage/Antwort</option>
@@ -84,6 +85,6 @@ export function BrowserPage({ params }: { params: Record<string, string> }) {
           }}
         />
       )}
-    </main>
+    </AppPage>
   );
 }

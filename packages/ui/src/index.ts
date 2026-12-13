@@ -6,3 +6,8 @@ export * from './RatingBar.tsx';
 export * from './NoteEditor.tsx';
 export * from './StudyView.tsx';
 export * from './StudySheet.tsx';
+export * from './kit.ts';
+export * from './ExerciseView.tsx';
+export * from './KitViews.tsx';
+export * from './Shell.tsx';
+export * from './ModuleHub.tsx';

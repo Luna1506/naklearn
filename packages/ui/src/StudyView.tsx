@@ -188,7 +188,7 @@ export function StudyView({
 
       {!loading && !card && (
         <div className="study-done">
-          <h2>Geschafft! 🎉</h2>
+          <h2>Für heute erledigt</h2>
           <p>Für heute ist hier nichts mehr fällig.</p>
           <div className="study-actions">
             {lastRevlog && <button onClick={undoLast}>Rückgängig</button>}

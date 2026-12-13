@@ -1,6 +1,7 @@
 import '@naklearn/ui/study.css';
 import './styles.css';
 import { Capacitor } from '@capacitor/core';
+import { initTheme } from '@naklearn/ui';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { api, onUnauthorized, type Me } from './api.ts';
 import { MeContext } from './me.tsx';
@@ -21,7 +22,7 @@ import { useRoute } from './router.ts';
 function App() {
   const route = useRoute();
   switch (route.name) {
-    case 'module': return <ModulePage id={route.params.id!} />;
+    case 'module': return <ModulePage id={route.params.id!} tab={route.params.tab} />;
     case 'deck': return <DeckPage id={route.params.id!} />;
     case 'browse': return <BrowserPage params={route.params} />;
     case 'study': return <StudyPage params={route.params} />;
@@ -65,6 +66,7 @@ async function boot(): Promise<ReactNode> {
   return <NativeApp store={store} images={images} sync={sync} />;
 }
 
+initTheme();
 const root = createRoot(document.getElementById('root')!);
 boot().then(
   (ui) => root.render(<StrictMode>{ui}</StrictMode>),

@@ -69,6 +69,9 @@ export const SERVER_MIGRATIONS: string[] = [
   `
   ALTER TABLE job ADD COLUMN seq_at INTEGER;
   `,
+  `
+  ALTER TABLE membership ADD COLUMN essential_only INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrateServer(db: Db, migrations: string[] = SERVER_MIGRATIONS): void {

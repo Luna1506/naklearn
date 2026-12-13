@@ -1,6 +1,6 @@
 import {
-  CardsOutputSchema, SummaryOutputSchema, TranslationOutputSchema, clozeOrdinals, limitClozeGaps, newId,
-  type GeneratedNote, type NoteKind,
+  CardsOutputSchema, EssentialOutputSchema, KitImportSchema, KitOutputSchema, StudyKitSchema, SummaryOutputSchema, TranslationOutputSchema, clozeOrdinals, limitClozeGaps, newId,
+  type Deck, type Exercise, type GeneratedNote, type KitOutput, type NoteKind, type StudyKit,
 } from '@naklearn/core';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,8 +9,8 @@ import type { ClaudeResult, ClaudeUsage, RunClaude } from './claude.ts';
 import { tx, type Db } from './db.ts';
 import { renderPdf, type RenderedSlide } from './pdf.ts';
 import {
-  buildCardsPrompt, buildGapsPrompt, buildSummaryPrompt, buildTranslatePrompt, cardsJsonSchema, pickFigurePages, summaryJsonSchema,
-  translateJsonSchema,
+  buildCardsPrompt, buildEssentialPrompt, buildGapsPrompt, buildKitPrompt, essentialJsonSchema, buildSummaryPrompt, buildTranslatePrompt, cardsJsonSchema, kitJsonSchema,
+  pickFigurePages, summaryJsonSchema, translateJsonSchema,
 } from './prompt.ts';
 import * as repo from './repo.ts';
 
@@ -23,6 +23,10 @@ export const MAX_CLOZE_GAPS = 2;
 export const MAX_FIGURES = 5;
 /** Karten pro Übersetzungsaufruf. */
 export const TRANSLATE_BATCH = 60;
+/** Lernpaket: Glossarbegriffe und Übungen je Folie (Obergrenzen), Anteil der Kernkarten. */
+export const GLOSSARY_PER_SLIDE = 0.4;
+export const EXERCISES_PER_SLIDE = 0.5;
+export const ESSENTIAL_SHARE = 0.4;
 /** So oft sieht der untätige Worker nach fehlenden Übersetzungen. */
 export const TRANSLATE_SCAN_MS = 60_000;
 
@@ -30,7 +34,7 @@ export interface Job {
   id: string;
   deckId: string;
   /** 'gaps' ergänzt fehlende Karten, 'translate' schreibt die deutsche Fassung. 'chunk'/'synthesis' stammen aus dem alten Verfahren. */
-  kind: 'render' | 'summary' | 'cards' | 'gaps' | 'translate' | 'chunk' | 'synthesis';
+  kind: 'render' | 'summary' | 'cards' | 'kit' | 'essential' | 'gaps' | 'translate' | 'chunk' | 'synthesis';
   chunkFrom: number | null;
   chunkTo: number | null;
   status: 'queued' | 'running' | 'done' | 'failed';
@@ -72,6 +76,7 @@ function insertJob(db: Db, deckId: string, kind: Job['kind'], now: number): void
 function insertGenerationJobs(db: Db, deckId: string, now: number): void {
   insertJob(db, deckId, 'summary', now);
   insertJob(db, deckId, 'cards', now);
+  insertJob(db, deckId, 'kit', now);
 }
 
 export function listJobs(db: Db, deckId: string): Job[] {
@@ -102,6 +107,55 @@ export function regenerateDeck(db: Db, deckId: string, now = Date.now(), opts: {
       repo.updateDeck(db, deckId, { status: 'pending', error: null, summary: null }, now);
     }
   });
+}
+
+/** Lernpaket für alle Foliensätze des Moduls mit Zusammenfassung (neu) erzeugen; liefert die Zahl neuer Jobs. */
+export function enqueueKits(db: Db, moduleId: string, now = Date.now(), opts: { onlyMissing?: boolean } = {}): number {
+  const decks = repo.listDecks(db, moduleId).filter((d) => d.summary && !(opts.onlyMissing && d.kit));
+  let n = 0;
+  for (const d of decks) {
+    if (db.prepare("SELECT 1 FROM job WHERE deck_id = ? AND kind = 'kit' AND status IN ('queued', 'running')").get(d.id)) continue;
+    insertJob(db, d.id, 'kit', now);
+    n++;
+  }
+  return n;
+}
+
+/** Nur die Kernkarten neu einstufen (Sonnet, ohne Folientext) – z. B. nach einem importierten Lernpaket. */
+export function enqueueEssential(db: Db, moduleId: string, now = Date.now()): number {
+  let n = 0;
+  for (const d of repo.listDecks(db, moduleId).filter((x) => x.summary)) {
+    if (db.prepare("SELECT 1 FROM job WHERE deck_id = ? AND kind IN ('essential', 'kit') AND status IN ('queued', 'running')").get(d.id)) continue;
+    insertJob(db, d.id, 'essential', now);
+    n++;
+  }
+  return n;
+}
+
+/** Ordnet importierte Lernpakete den Foliensätzen zu: über die Nummer am Titelanfang, sonst über den Titel. */
+export function importKits(
+  db: Db, moduleId: string, input: unknown,
+): { imported: { deckId: string; title: string; exercises: number; glossary: number }[]; unmatched: string[] } {
+  const data = KitImportSchema.parse(input);
+  const decks = repo.listDecks(db, moduleId);
+  const num = (t: string) => t.match(/^\s*(\d+)/)?.[1];
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const imported: { deckId: string; title: string; exercises: number; glossary: number }[] = [];
+  const unmatched: string[] = [];
+  const used = new Set<string>();
+  tx(db, () => {
+    for (const e of data.decks) {
+      const label = e.title ?? `Nr. ${e.number}`;
+      const deck: Deck | undefined = decks.find((d) => !used.has(d.id) && e.number !== undefined && num(d.title) === String(e.number))
+        ?? decks.find((d) => !used.has(d.id) && !!e.title && norm(d.title) === norm(e.title));
+      if (!deck) { unmatched.push(label); continue; }
+      used.add(deck.id);
+      const kit: StudyKit = StudyKitSchema.parse(e.kit);
+      repo.setDeckKit(db, deck.id, kit, deck.extraNotes);
+      imported.push({ deckId: deck.id, title: deck.title, exercises: kit.exercises.length, glossary: kit.glossary.length });
+    }
+  });
+  return { imported, unmatched };
 }
 
 /** Lässt fehlende Karten ergänzen; vorhandene bleiben unverändert. Kein zweiter Job, solange einer wartet. */
@@ -137,7 +191,7 @@ export function retryJob(db: Db, jobId: string): void {
   const r = db.prepare('SELECT * FROM job WHERE id = ?').get(jobId) as Row | undefined;
   if (!r) throw new Error(`Job ${jobId} nicht gefunden`);
   db.prepare("UPDATE job SET status = 'queued', attempts = 0, error = NULL WHERE id = ?").run(jobId);
-  if (r.kind !== 'gaps' && r.kind !== 'translate') repo.updateDeck(db, r.deck_id, { status: r.kind === 'render' ? 'pending' : 'generating', error: null });
+  if (!['gaps', 'translate', 'kit', 'essential'].includes(r.kind)) repo.updateDeck(db, r.deck_id, { status: r.kind === 'render' ? 'pending' : 'generating', error: null });
 }
 
 export function resetRunningJobs(db: Db): void {
@@ -205,6 +259,72 @@ export function applyCardLimits<T extends { kind: NoteKind; front: string; slide
   return kept;
 }
 
+const clean = (s: string) => s.trim();
+const nonEmpty = (xs: string[]) => xs.map(clean).filter(Boolean);
+
+/** Prüft eine erzeugte Übung nach ihrem Typ; null = verwerfen. Antworten werden auf gültige Indizes beschränkt. */
+export function sanitizeExercise(e: KitOutput['exercises'][number], id: string, pageCount: number): Exercise | null {
+  const q = clean(e.q);
+  if (!q) return null;
+  const options = nonEmpty(e.options);
+  const answers = [...new Set(e.answers)].filter((a) => Number.isInteger(a) && a >= 0 && a < options.length).sort((a, b) => a - b);
+  const pairs = e.pairs.map((p) => [clean(p.left), clean(p.right)] as [string, string]).filter(([l, r]) => l && r);
+  const items = nonEmpty(e.items);
+  const table = e.table && e.table.head.length && e.table.rows.length
+    ? { head: e.table.head.map(clean), rows: e.table.rows.map((r) => r.map(clean)) } : null;
+  const ok = {
+    mc: options.length >= 2 && answers.length === 1,
+    scenario: options.length >= 2 && answers.length === 1 && !!clean(e.scenario),
+    data: options.length >= 2 && answers.length >= 1 && !!table,
+    ms: options.length >= 3 && answers.length >= 1,
+    tf: e.truth !== null,
+    cloze: /\{\{[^}]+\}\}/.test(q),
+    match: pairs.length >= 2 && new Set(pairs.map((p) => p[1])).size === pairs.length,
+    order: items.length >= 3,
+  }[e.type];
+  if (!ok) return null;
+  const diff = (e.diff >= 1 && e.diff <= 3 ? e.diff : 2) as 1 | 2 | 3;
+  const slides = [...new Set(e.slides.filter((p) => Number.isInteger(p) && p >= 1 && p <= pageCount))];
+  const uses = (t: Exercise['type'][]) => t.includes(e.type);
+  return {
+    id, type: e.type, diff, q,
+    scenario: e.type === 'scenario' ? clean(e.scenario) : '',
+    table: e.type === 'data' ? table : null,
+    options: uses(['mc', 'ms', 'scenario', 'data']) ? options : [],
+    answers: uses(['mc', 'ms', 'scenario', 'data']) ? answers : [],
+    truth: e.type === 'tf' ? e.truth : null,
+    pairs: e.type === 'match' ? pairs : [],
+    items: e.type === 'order' ? items : [],
+    explain: clean(e.explain),
+    slides,
+  };
+}
+
+/** Baut das gespeicherte Lernpaket und die Liste der nicht klausurrelevanten Notes (Nummern beziehen sich auf `noteIds`). */
+export function buildKit(
+  out: KitOutput, deckId: string, pageCount: number, noteIds: string[], limits: { glossary: number; exercises: number; essential: number }, createdAt: number,
+): { kit: StudyKit; extraNotes: string[] } {
+  const valid = (ps: number[]) => [...new Set(ps.filter((p) => Number.isInteger(p) && p >= 1 && p <= pageCount))];
+  const seen = new Set<string>();
+  const glossary = out.glossary
+    .map((g) => ({ term: clean(g.term), def: clean(g.def), remember: clean(g.remember), example: clean(g.example), related: nonEmpty(g.related), slides: valid(g.slides) }))
+    .filter((g) => g.term && g.def && !seen.has(g.term.toLowerCase()) && seen.add(g.term.toLowerCase()))
+    .slice(0, limits.glossary)
+    .sort((a, b) => a.term.localeCompare(b.term));
+  const exercises = out.exercises
+    .map((e, i) => sanitizeExercise(e, `${deckId}-${createdAt.toString(36)}-${i}`, pageCount))
+    .filter((e): e is Exercise => e !== null)
+    .slice(0, limits.exercises);
+  const issues = out.issues.map((x) => ({ slides: valid(x.slides), kind: clean(x.kind) || 'Hinweis', text: clean(x.text) })).filter((x) => x.text);
+  return { kit: { glossary, exercises, issues, createdAt }, extraNotes: extraNotesFrom(out.essential, noteIds, limits.essential) };
+}
+
+/** Nicht genannte Notes sind Zusatz; ohne brauchbare Einstufung bleibt alles sichtbar. Nummern beginnen bei 1. */
+export function extraNotesFrom(essential: number[], noteIds: string[], max: number): string[] {
+  const core = new Set(essential.filter((n) => Number.isInteger(n) && n >= 1 && n <= noteIds.length).slice(0, max).map((n) => noteIds[n - 1]!));
+  return core.size ? noteIds.filter((id) => !core.has(id)) : [];
+}
+
 export function createWorker(deps: {
   db: Db;
   dataDir: string;
@@ -241,7 +361,8 @@ export function createWorker(deps: {
 
   function finalizeDeck(deckId: string) {
     const jobs = listJobs(db, deckId);
-    if (jobs.some((j) => j.status === 'queued' || j.status === 'running')) return;
+    const main = ['render', 'summary', 'cards'];
+    if (jobs.some((j) => main.includes(j.kind) && (j.status === 'queued' || j.status === 'running'))) return;
     const summary = jobs.find((j) => j.kind === 'summary');
     const cards = jobs.find((j) => j.kind === 'cards');
     if (cards?.status === 'done') {
@@ -397,6 +518,54 @@ export function createWorker(deps: {
     });
   }
 
+  async function doKit(job: Job) {
+    const deck = repo.getDeck(db, job.deckId);
+    const mod = deck && repo.getModule(db, deck.moduleId);
+    if (!deck || !mod) return setJob(job.id, { status: 'failed', error: 'Foliensatz oder Modul gelöscht' });
+    if (!deck.summary) return setJob(job.id, { status: 'failed', error: 'Zusammenfassung fehlt' });
+    const slides = repo.listSlides(db, deck.id);
+    const notes = repo.listNotes(db, { deckId: deck.id, limit: 100_000 });
+    const limits = {
+      glossary: Math.max(5, Math.ceil(deck.pageCount * GLOSSARY_PER_SLIDE)),
+      exercises: Math.max(8, Math.ceil(deck.pageCount * EXERCISES_PER_SLIDE)),
+      essential: Math.ceil(notes.length * ESSENTIAL_SHARE),
+    };
+    const prompt = buildKitPrompt({
+      language: mod.language, deckTitle: deck.title, summary: deck.summary, slides,
+      cards: notes.map((n) => ({ front: n.front, back: n.back })),
+      maxGlossary: limits.glossary, maxExercises: limits.exercises, maxEssential: limits.essential,
+      figures: figuresOf(deck.id, slides),
+    });
+    const r = await callClaude(prompt, kitJsonSchema, deck.id, cardsModel);
+    if (!r.ok) return handleFailure(job, r);
+    const parsed = KitOutputSchema.safeParse(r.output);
+    if (!parsed.success) return handleFailure(job, { ok: false, kind: 'invalid', message: 'Antwort passt nicht zum Schema' });
+    rateStrikes = 0;
+    const { kit, extraNotes } = buildKit(parsed.data, deck.id, deck.pageCount, notes.map((n) => n.id), limits, now());
+    tx(db, () => {
+      repo.setDeckKit(db, deck.id, kit, extraNotes);
+      setJob(job.id, { status: 'done', attempts: job.attempts + 1, usage: r.usage });
+    });
+  }
+
+  async function doEssential(job: Job) {
+    const deck = repo.getDeck(db, job.deckId);
+    if (!deck) return setJob(job.id, { status: 'failed', error: 'Foliensatz gelöscht' });
+    const notes = repo.listNotes(db, { deckId: deck.id, limit: 100_000 });
+    if (!deck.summary || !notes.length) return setJob(job.id, { status: 'done', attempts: job.attempts + 1 });
+    const max = Math.ceil(notes.length * ESSENTIAL_SHARE);
+    const prompt = buildEssentialPrompt({ deckTitle: deck.title, summary: deck.summary, cards: notes.map((n) => ({ front: n.front, back: n.back })), maxEssential: max });
+    const r = await callClaude(prompt, essentialJsonSchema, deck.id, summaryModel);
+    if (!r.ok) return handleFailure(job, r);
+    const parsed = EssentialOutputSchema.safeParse(r.output);
+    if (!parsed.success) return handleFailure(job, { ok: false, kind: 'invalid', message: 'Antwort passt nicht zum Schema' });
+    rateStrikes = 0;
+    tx(db, () => {
+      repo.setDeckExtraNotes(db, deck.id, extraNotesFrom(parsed.data.essential, notes.map((n) => n.id), max));
+      setJob(job.id, { status: 'done', attempts: job.attempts + 1, usage: r.usage });
+    });
+  }
+
   /** Deutsche Fassung für alle unübersetzten Karten des Foliensatzes, in Portionen. */
   async function doTranslate(job: Job) {
     const deck = repo.getDeck(db, job.deckId);
@@ -455,6 +624,8 @@ export function createWorker(deps: {
       else if (job.kind === 'summary') await doSummary(job);
       else if (job.kind === 'cards') await doCards(job);
       else if (job.kind === 'gaps') await doGaps(job);
+      else if (job.kind === 'kit') await doKit(job);
+      else if (job.kind === 'essential') await doEssential(job);
       else if (job.kind === 'translate') await doTranslate(job);
       else setJob(job.id, { status: 'failed', error: 'Veralteter Job – bitte „Neu erzeugen“' });
     } catch (e) {

@@ -1,7 +1,7 @@
 import type { Language } from '@naklearn/core';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type ModuleListItem } from '../api.ts';
-import { TopNav } from '../me.tsx';
+import { AppPage } from '../me.tsx';
 import { href, navigate } from '../router.ts';
 
 export function AllModulesPage() {
@@ -22,8 +22,7 @@ export function AllModulesPage() {
     }
   };
   return (
-    <main className="page">
-      <TopNav />
+    <AppPage selected="all">
       <header className="topbar"><h1>Alle Module</h1></header>
       <p className="muted">Wähle die Module, die du lernst. Nur sie erscheinen in deiner Übersicht und auf deinem Handy.</p>
       {error && <p className="error">{error}</p>}
@@ -60,6 +59,6 @@ export function AllModulesPage() {
           <button className="primary" type="submit">Anlegen</button>
         </form>
       </section>
-    </main>
+    </AppPage>
   );
 }

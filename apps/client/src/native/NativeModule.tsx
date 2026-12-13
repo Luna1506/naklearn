@@ -1,57 +1,68 @@
 import type { Deck, Module } from '@naklearn/core';
-import type { LocalStore } from '@naklearn/store';
-import { useEffect, useState } from 'react';
+import type { LocalStore, StoreOverview } from '@naklearn/store';
+import { ModuleHub, type HubTab } from '@naklearn/ui';
+import { useCallback, useEffect, useState } from 'react';
 import { href, navigate } from '../router.ts';
+import type { SyncState } from './controller.ts';
+import { syncLabel } from './NativeHome.tsx';
 
-export function NativeModule({ store, id }: { store: LocalStore; id: string }) {
+const TABS: HubTab[] = ['karten', 'glossar', 'uebungen', 'quiz', 'fortschritt', 'verwalten'];
+
+export function NativeModule({ store, id, tab, state }: { store: LocalStore; id: string; tab?: string; state: SyncState }) {
   const [data, setData] = useState<{ module: Module; decks: (Deck & { noteCount: number })[] } | null>(null);
-  const [examDate, setExamDate] = useState('');
-  const [newPerDay, setNewPerDay] = useState(20);
-  const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => {
-    void store.moduleDetail(id).then((d) => {
-      setData(d);
-      if (d) {
-        setExamDate(d.module.examDate ?? '');
-        setNewPerDay(d.module.newPerDay);
-      }
-    });
+  const [stats, setStats] = useState<StoreOverview['modules'][number] | null>(null);
+  const load = useCallback(async () => {
+    const [d, ov] = await Promise.all([store.moduleDetail(id), store.overview()]);
+    setData(d);
+    setStats(ov.modules.find((m) => m.moduleId === id) ?? null);
   }, [store, id]);
-  if (!data) return <main className="page native"><a href={href('home')}>← Übersicht</a></main>;
+  useEffect(() => { void load(); }, [load]);
+  if (!data) return <main className="loading"><a href={href('home')}>← Übersicht</a></main>;
+  const current: HubTab = TABS.includes(tab as HubTab) ? (tab as HubTab) : 'karten';
   return (
-    <main className="page native">
-      <header className="topbar">
-        <a href={href('home')}>←</a>
-        <h1>{data.module.name}</h1>
-      </header>
-      <button className="primary big full" onClick={() => navigate('study', { moduleId: id, title: data.module.name })}>Modul lernen</button>
-      {data.decks.some((d) => d.summary) && (
-        <button className="big full" onClick={() => navigate('sheet', { moduleId: id })}>Lernzettel</button>
-      )}
-      <section>
-        <h2>Foliensätze</h2>
-        {data.decks.map((d) => (
-          <button key={d.id} className="deck-row" disabled={d.noteCount === 0} onClick={() => navigate('study', { moduleId: id, deckId: d.id, title: d.title })}>
-            <span>{d.title}</span>
-            <span className="muted small">{d.noteCount} Karten</span>
-          </button>
-        ))}
-      </section>
-      <section className="card-form">
-        <h2>Einstellungen</h2>
-        <label>Prüfungsdatum <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} /></label>
-        <label>Neue Karten pro Tag (nur ohne Prüfungsdatum) <input type="number" min={0} max={500} value={newPerDay} onChange={(e) => setNewPerDay(Number(e.target.value))} /></label>
-        <button
-          className="primary"
-          onClick={async () => {
-            await store.updateModule(id, { examDate: examDate || null, newPerDay });
+    <ModuleHub
+      key={id}
+      moduleId={id}
+      name={data.module.name}
+      subtitle={stats?.daysToExam != null ? `Prüfung in ${stats.daysToExam} ${stats.daysToExam === 1 ? 'Tag' : 'Tagen'}` : undefined}
+      back={{ label: 'Übersicht', href: href('home') }}
+      decks={data.decks}
+      stats={stats}
+      tab={current}
+      onTab={(t) => navigate('module', { id, tab: t })}
+      essentialOnly={data.module.essentialOnly}
+      onEssential={async (on) => {
+        await store.updateModule(id, { essentialOnly: on });
+        await load();
+      }}
+      onStudy={(deckId) => navigate('study', { moduleId: id, deckId, title: deckId ? data.decks.find((d) => d.id === deckId)?.title : data.module.name })}
+      onSheet={(deckId) => navigate('sheet', { moduleId: id, deckId })}
+      manageLabel="Einstellungen"
+      manage={<NativeModuleSettings store={store} module={data.module} onSaved={load} />}
+      foot={<p className="who">{syncLabel(state)}</p>}
+    />
+  );
+}
+
+function NativeModuleSettings({ store, module, onSaved }: { store: LocalStore; module: Module; onSaved: () => Promise<void> }) {
+  const [examDate, setExamDate] = useState(module.examDate ?? '');
+  const [newPerDay, setNewPerDay] = useState(module.newPerDay);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <section className="view">
+      <div className="view-head"><h2>Einstellungen</h2><p>Gilt nur für dich und wird beim nächsten Sync übertragen. Foliensätze und Lernpakete verwaltest du in der Weboberfläche.</p></div>
+      <div className="panel form-grid">
+        <label className="field"><span>Prüfungsdatum</span><input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} /></label>
+        <label className="field"><span>Neue Karten pro Tag (nur ohne Prüfungsdatum)</span><input type="number" min={0} max={500} value={newPerDay} onChange={(e) => setNewPerDay(Number(e.target.value))} /></label>
+        <div>
+          <button className="btn primary" onClick={async () => {
+            await store.updateModule(module.id, { examDate: examDate || null, newPerDay });
             setMsg('Gespeichert – wird beim nächsten Sync übertragen.');
-          }}
-        >
-          Speichern
-        </button>
-        {msg && <p className="info small">{msg}</p>}
-      </section>
-    </main>
+            await onSaved();
+          }}>Speichern</button>
+        </div>
+        {msg && <p className="fb ok">{msg}</p>}
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 import { StudySheet, type AgainCard } from '@naklearn/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.ts';
-import { TopNav } from '../me.tsx';
+import { AppPage } from '../me.tsx';
 import { href } from '../router.ts';
 
 type ModuleData = Awaited<ReturnType<typeof api.module>>;
@@ -38,8 +38,7 @@ export function SheetPage({ params }: { params: Record<string, string> }) {
   const decks = data.decks.filter((d) => d.summary);
 
   return (
-    <main className="page">
-      <TopNav />
+    <AppPage selected="other">
       <header className="topbar">
         <a href={href('module', { id: moduleId })}>← {data.module.name}</a>
         <h1>Lernzettel</h1>
@@ -62,6 +61,6 @@ export function SheetPage({ params }: { params: Record<string, string> }) {
       {error && <p className="error">{error}</p>}
       {data.overviewError && !running && <p className="warn">Übersicht fehlgeschlagen: {data.overviewError}</p>}
       <StudySheet key={params.deckId ?? ''} decks={decks} deckId={params.deckId} overview={data.module.overview} again={again} slideUrl={slideUrl} printable />
-    </main>
+    </AppPage>
   );
 }

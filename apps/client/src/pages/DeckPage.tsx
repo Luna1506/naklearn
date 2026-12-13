@@ -2,10 +2,11 @@ import type { Deck } from '@naklearn/core';
 import { Markdown, SlideStrip } from '@naklearn/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Job, type JobUsage, type NoteListItem, type WorkerStatus } from '../api.ts';
+import { AppPage } from '../me.tsx';
 import { href, navigate } from '../router.ts';
 
 const KIND: Record<Job['kind'], string> = {
-  render: 'Folien lesen', summary: 'Zusammenfassen', cards: 'Karten erzeugen', gaps: 'Fehlende Karten ergänzen', translate: 'Übersetzen', chunk: 'Karten (altes Verfahren)', synthesis: 'Synthese (altes Verfahren)',
+  render: 'Folien lesen', summary: 'Zusammenfassen', cards: 'Karten erzeugen', kit: 'Lernpaket', gaps: 'Fehlende Karten ergänzen', translate: 'Übersetzen', chunk: 'Karten (altes Verfahren)', synthesis: 'Synthese (altes Verfahren)',
 };
 
 function usageText(u: JobUsage | null): string {
@@ -54,7 +55,7 @@ export function DeckPage({ id }: { id: string }) {
   const cardCount = notes.reduce((s, n) => s + n.cards.length, 0);
 
   return (
-    <main className="page">
+    <AppPage selected="other">
       <header className="topbar">
         <a href={href('module', { id: deck.moduleId })}>← {moduleName}</a>
         <h1>{deck.title}</h1>
@@ -158,6 +159,6 @@ export function DeckPage({ id }: { id: string }) {
           ))}
         </div>
       </section>
-    </main>
+    </AppPage>
   );
 }
