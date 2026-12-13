@@ -81,4 +81,15 @@ describe('formatInterval', () => {
   ])('%i ms → %s', (ms, s) => {
     expect(formatInterval(ms)).toBe(s);
   });
+
+  it('„Morgen“ zählt wie Gut, ist aber am nächsten Lerntag um 4 Uhr fällig, auch beim Nachspielen', () => {
+    const late = new Date('2026-12-13T23:30:00+09:00').getTime();
+    const s = applyReview(emptyState(), 5, late);
+    expect(s.due).toBe(new Date('2026-12-14T04:00:00+09:00').getTime());
+    expect(s.reps).toBe(applyReview(emptyState(), 3, late).reps);
+    expect(replay([log('a', 5, late)]).due).toBe(s.due);
+    const p = previewIntervals(s, late + 5 * DAY);
+    expect(p[5]).toBe(new Date('2026-12-19T04:00:00+09:00').getTime() - (late + 5 * DAY));
+  });
 });
+

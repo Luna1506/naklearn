@@ -23,7 +23,7 @@ const CardRowSchema = z.object({
   id: z.string(), noteId: z.string(), ordinal: z.number().int(), suspended: z.boolean(), deleted: z.boolean(), updatedAt: z.number(),
 });
 const RevlogRowSchema = z.object({
-  id: z.string(), cardId: z.string(), rating: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  id: z.string(), cardId: z.string(), rating: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   reviewedAt: z.number(), durationMs: z.number().min(0), deviceId: z.string(), revokes: z.string().nullable(),
 });
 

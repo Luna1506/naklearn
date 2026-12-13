@@ -117,7 +117,7 @@ export class LocalStore {
     const [deckRow] = await this.db.all('SELECT * FROM deck WHERE id = ?', [next.deckId]);
     const mod = mods.find((m) => m.id === next.moduleId)!;
     const raw = previewIntervals(next.state, now, (s) => effectiveDueMs(s, next.cardId, mod.examDate, now));
-    const intervals = { 1: formatInterval(raw[1]), 2: formatInterval(raw[2]), 3: formatInterval(raw[3]), 4: formatInterval(raw[4]) };
+    const intervals = { 1: formatInterval(raw[1]), 2: formatInterval(raw[2]), 3: formatInterval(raw[3]), 4: formatInterval(raw[4]), 5: formatInterval(raw[5]) };
     return {
       card: toStudyCard({ note: toNote(noteRow!), card: toCard(cardRow!), moduleName: mod.name, deckTitle: toDeck(deckRow!).title, intervals }),
       counts,

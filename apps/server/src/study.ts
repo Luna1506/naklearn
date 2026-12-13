@@ -20,7 +20,7 @@ export function getNext(db: Db, userId: string, scope: Scope, now: number): { ca
   const mod = mods.find((m) => m.id === next.moduleId)!;
   const raw = previewIntervals(next.state, now, (s) => effectiveDueMs(s, next.cardId, mod.examDate, now));
   const intervals = {
-    1: formatInterval(raw[1]), 2: formatInterval(raw[2]), 3: formatInterval(raw[3]), 4: formatInterval(raw[4]),
+    1: formatInterval(raw[1]), 2: formatInterval(raw[2]), 3: formatInterval(raw[3]), 4: formatInterval(raw[4]), 5: formatInterval(raw[5]),
   };
   return { card: toStudyCard({ note, card, moduleName: mod.name, deckTitle: deck.title, intervals }), counts };
 }

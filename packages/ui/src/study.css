@@ -22,10 +22,10 @@
 .study-footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--border); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
 .study-footer > * { max-width: 760px; margin-left: auto; margin-right: auto; }
 .reveal { width: 100%; padding: 14px; font-size: 1.05rem; }
-.rating-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rating-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .rate { display: flex; flex-direction: column; align-items: center; padding: 10px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 0.95rem; }
 .rate-interval { font-size: 0.75rem; color: var(--muted); }
-.rate-1 { border-color: var(--again); } .rate-2 { border-color: var(--hard); } .rate-3 { border-color: var(--good); } .rate-4 { border-color: var(--easy); }
+.rate-1 { border-color: var(--again); } .rate-2 { border-color: var(--hard); } .rate-3 { border-color: var(--good); } .rate-4 { border-color: var(--easy); } .rate-5 { border-color: var(--border); }
 .study-tools { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
 .study-tools button { font-size: 0.8rem; }
 kbd { font-size: 0.7em; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 4px; }

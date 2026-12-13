@@ -149,7 +149,7 @@ export function StudyView({
         else rate(3);
       } else if (e.key === 'a' && card) {
         setRevealed((r) => !r);
-      } else if (['1', '2', '3', '4'].includes(e.key)) {
+      } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
         rate(Number(e.key) as Grade);
       } else if (e.key === 'z') {
         undoLast();

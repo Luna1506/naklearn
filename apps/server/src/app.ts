@@ -44,7 +44,7 @@ const NotesQuery = z.object({
 const ScopeQuery = z.object({ moduleId: z.string().optional(), deckId: z.string().optional() });
 const AnswerInput = z.object({
   cardId: z.string().min(1),
-  rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   durationMs: z.number().min(0).max(3_600_000),
 });
 

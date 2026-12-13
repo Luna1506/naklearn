@@ -1,5 +1,6 @@
 import { createEmptyCard, fsrs, generatorParameters, type Card as FsrsCard, type Grade as FsrsGrade } from 'ts-fsrs';
-import type { CardState, FsrsStateCode, Grade, RevlogEntry } from './types.ts';
+import { addDays, dayStartMs, studyDay } from './day.ts';
+import { GRADES, type CardState, type FsrsStateCode, type Grade, type RevlogEntry } from './types.ts';
 
 const scheduler = fsrs(
   generatorParameters({
@@ -46,6 +47,11 @@ export function emptyState(): CardState {
 }
 
 export function applyReview(s: CardState, grade: Grade, at: number): CardState {
+  if (grade === 5) {
+    const good = applyReview(s, 3, at);
+    const due = dayStartMs(addDays(studyDay(at), 1));
+    return { ...good, due, scheduledDays: Math.max(0, Math.round((due - at) / 86_400_000)) };
+  }
   return fromFsrs(scheduler.next(toFsrs(s), new Date(at), grade as FsrsGrade).card);
 }
 
@@ -67,7 +73,7 @@ export function previewIntervals(
   dueOf: (next: CardState) => number = (next) => next.due,
 ): Record<Grade, number> {
   const out = {} as Record<Grade, number>;
-  for (const g of [1, 2, 3, 4] as const) out[g] = dueOf(applyReview(s, g, now)) - now;
+  for (const g of GRADES) out[g] = dueOf(applyReview(s, g, now)) - now;
   return out;
 }
 

@@ -2,7 +2,9 @@ export type Language = 'en' | 'de';
 export type NoteKind = 'qa' | 'cloze' | 'diagram';
 export type NoteSource = 'chunk' | 'synthesis' | 'manual';
 export type DeckStatus = 'pending' | 'rendering' | 'generating' | 'ready' | 'error';
-export type Grade = 1 | 2 | 3 | 4;
+/** 1–4 wie bei FSRS; 5 = „Morgen“: zählt wie Gut, ist aber am nächsten Lerntag wieder fällig. */
+export type Grade = 1 | 2 | 3 | 4 | 5;
+export const GRADES: readonly Grade[] = [1, 2, 3, 4, 5];
 /** 0 = Neu, 1 = Lernen, 2 = Wiederholung, 3 = Wiederlernen (wie ts-fsrs State). */
 export type FsrsStateCode = 0 | 1 | 2 | 3;
 

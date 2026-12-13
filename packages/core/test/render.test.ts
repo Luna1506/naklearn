@@ -8,7 +8,7 @@ const baseNote: Note = {
   frontDe: null, backDe: null,
 };
 const card: Card = { id: 'c1', noteId: 'n1', ordinal: 0, suspended: false, deleted: false, updatedAt: 0 };
-const intervals = { 1: '<10m', 2: '1d', 3: '3d', 4: '8d' } as const;
+const intervals = { 1: '<10m', 2: '1d', 3: '3d', 4: '8d', 5: '18h' } as const;
 
 describe('toStudyCard', () => {
   it('übernimmt Frage/Antwort unverändert', () => {
