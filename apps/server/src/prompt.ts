@@ -291,6 +291,7 @@ ${EXAM_SCOPE}
   - "data": "q" plus "table" {head, rows} with a small data set or material to interpret, 4 "options", "answers" = correct indices (one or more).
   "explain": why the answer is right (and why tempting wrong answers are wrong), 1–3 sentences. "slides": page numbers.
   Ask about understanding, not about slide trivia. No two exercises test the same fact the same way.
+  Options of "mc", "ms", "scenario" and "data": all about equally long and equally detailed. The correct option must not stand out by length, precision or slide wording; give wrong options the same level of detail.
 
 3. "issues": typos, contradictions or misleading statements on the slides that could confuse a student (e.g. a list that says "five" but has six items). "kind": a one-word label in German (e.g. "Tippfehler", "Unstimmigkeit", "Achtung"); "text": the explanation in German. Usually 0–3; return [] if there are none.
 
