@@ -1,6 +1,4 @@
-import {
-  createEmptyCard, fsrs, generatorParameters, Rating, State, StrategyMode, type Card as FsrsCard, type Grade as FsrsGrade,
-} from 'ts-fsrs';
+import { createEmptyCard, fsrs, generatorParameters, type Card as FsrsCard, type Grade as FsrsGrade } from 'ts-fsrs';
 import { addDays, dayStartMs, studyDay } from './day.ts';
 import { GRADES, type CardState, type FsrsStateCode, type Grade, type RevlogEntry } from './types.ts';
 
@@ -9,18 +7,17 @@ const scheduler = fsrs(
     request_retention: 0.9,
     enable_fuzz: true,
     enable_short_term: true,
-    learning_steps: ['6m', '20m'],
-    relearning_steps: ['6m'],
+    learning_steps: ['1m', '10m'],
+    relearning_steps: ['10m'],
   }),
-).useStrategy(StrategyMode.LEARNING_STEPS, (_params, state, step) => {
-  // Lernschritte Nochmal 6 / Schwer 10 / Gut 20 min; das zweite Gut (bzw. Gut beim Neulernen) springt auf Tage.
-  if (state === State.Review) return { [Rating.Again]: { scheduled_minutes: 6, next_step: 0 } };
-  return {
-    [Rating.Again]: { scheduled_minutes: 6, next_step: 0 },
-    [Rating.Hard]: { scheduled_minutes: 10, next_step: step },
-    ...(state !== State.Relearning && step === 0 ? { [Rating.Good]: { scheduled_minutes: 20, next_step: 1 } } : {}),
-  };
-});
+);
+
+/** Immer: Nochmal 6 min, Schwer 10 min, Gut 20 min, Morgen nächster Tag, Einfach 3 Tage. */
+const SHORT_MINUTES: Partial<Record<Grade, number>> = { 1: 6, 2: 10, 3: 20 };
+
+function fsrsNext(s: CardState, grade: 1 | 2 | 3 | 4, at: number): CardState {
+  return fromFsrs(scheduler.next(toFsrs(s), new Date(at), grade as FsrsGrade).card);
+}
 
 function toFsrs(s: CardState): FsrsCard {
   return {
@@ -57,12 +54,17 @@ export function emptyState(): CardState {
 }
 
 export function applyReview(s: CardState, grade: Grade, at: number): CardState {
-  if (grade === 5) {
-    const good = applyReview(s, 3, at);
-    const due = dayStartMs(addDays(studyDay(at), 1));
-    return { ...good, due, scheduledDays: Math.max(0, Math.round((due - at) / 86_400_000)) };
+  if (grade === 5 || grade === 4) {
+    // Morgen = nächster Lerntag, Einfach = in 3 Tagen; FSRS-Gedächtniswerte bleiben.
+    const next = fsrsNext(s, grade === 5 ? 3 : 4, at);
+    const due = dayStartMs(addDays(studyDay(at), grade === 5 ? 1 : 3));
+    return { ...next, state: 2, due, scheduledDays: Math.max(0, Math.round((due - at) / 86_400_000)) };
   }
-  return fromFsrs(scheduler.next(toFsrs(s), new Date(at), grade as FsrsGrade).card);
+  const next = fsrsNext(s, grade, at);
+  const min = SHORT_MINUTES[grade];
+  if (!min) return next;
+  // FSRS-Gedächtniswerte bleiben, nur die Fälligkeit wird kurz; Lernend (1) bzw. Neu-Lernend (3), damit die Queue wartet.
+  return { ...next, due: at + min * 60_000, scheduledDays: 0, state: s.state === 0 || s.state === 1 ? 1 : 3 };
 }
 
 /** Gültige Bewertungen (ohne Rücknahmen und Zurückgenommenes), deterministisch sortiert. */

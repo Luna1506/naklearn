@@ -62,8 +62,7 @@ describe('effectiveDueMs', () => {
     for (let i = 0; i < 60; i++) {
       const id = `sim-${i}`;
       // reife Karte aufbauen, deren FSRS-Fälligkeit nach der Prüfung liegt
-      let s = applyReview(emptyState(), 4, at('2026-09-01T10:00:00+09:00'));
-      while (studyDay(s.due) < exam) s = applyReview(s, 3, s.due + 3_600_000);
+      let s: CardState = { ...review(at('2026-11-05T10:00:00+09:00'), at('2026-10-01T10:00:00+09:00')), difficulty: 5 };
       const days: string[] = [];
       for (let d = 0; d <= 12; d++) {
         const day = addDays('2026-10-18', d);
@@ -71,7 +70,7 @@ describe('effectiveDueMs', () => {
         const now = dayStartMs(day) + 6 * 3_600_000;
         if (effectiveDueMs(s, id, exam, now) < dayStartMs(addDays(day, 1))) {
           days.push(day);
-          s = applyReview(s, 3, now);
+          s = applyReview(s, 4, now);
         }
       }
       counts.set(id, days);

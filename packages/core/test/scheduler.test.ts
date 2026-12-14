@@ -18,15 +18,22 @@ function rng(seed: number) {
 }
 
 describe('applyReview', () => {
-  it('neue Karte: Nochmal → 6 min, Gut → 20 min, zweites Gut → Tage', () => {
+  it('neue Karte: Nochmal/Schwer/Gut → 6/10/20 min, auch wiederholt; Tage nur über Einfach', () => {
     expect(applyReview(emptyState(), 1, T0).due).toBe(T0 + 6 * MIN);
     const good = applyReview(emptyState(), 3, T0);
     expect(good.due).toBe(T0 + 20 * MIN);
     expect(good.state).toBe(1);
     expect(applyReview(good, 2, T0 + 20 * MIN).due).toBe(T0 + 30 * MIN);
-    const grad = applyReview(good, 3, T0 + 20 * MIN);
+    expect(applyReview(good, 3, T0 + 20 * MIN).due).toBe(T0 + 40 * MIN);
+    const grad = applyReview(good, 4, T0 + 20 * MIN);
     expect(grad.state).toBe(2);
     expect(grad.due - T0).toBeGreaterThanOrEqual(DAY);
+    // auch eine Wiederholungskarte: immer 6/10/20 min, Einfach = Tagesbeginn in 3 Tagen, Morgen = nächster Tag
+    const p = previewIntervals(grad, grad.due);
+    expect([p[1], p[2], p[3]]).toEqual([6 * MIN, 10 * MIN, 20 * MIN]);
+    expect(p[4]).toBeGreaterThan(2 * DAY);
+    expect(p[4]).toBeLessThanOrEqual(3 * DAY);
+    expect(p[5]).toBeLessThanOrEqual(DAY);
   });
   it('neue Karte: Einfach → direkt Wiederholung mit ≥ 1 Tag', () => {
     const s = applyReview(emptyState(), 4, T0);
