@@ -41,7 +41,10 @@ const NotesQuery = z.object({
   q: z.string().optional(),
   kind: z.enum(['qa', 'cloze', 'diagram']).optional(),
 });
-const ScopeQuery = z.object({ moduleId: z.string().optional(), deckId: z.string().optional() });
+const ScopeQuery = z.object({
+  moduleId: z.string().optional(), deckId: z.string().optional(),
+  shuffle: z.literal('1').optional().transform((v) => v === '1'),
+});
 const AnswerInput = z.object({
   cardId: z.string().min(1),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),

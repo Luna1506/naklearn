@@ -9,6 +9,15 @@ import { Lightbox } from './Lightbox.tsx';
 import { CardChat } from './CardChat.tsx';
 
 const LANG_KEY = 'naklearn.lang';
+const SHUFFLE_KEY = 'naklearn.shuffle';
+
+/** Reihenfolge neuer Karten, je Gerät: gemischt über alle Foliensätze oder chronologisch. */
+export function storedShuffle(): boolean {
+  try { return window.localStorage.getItem(SHUFFLE_KEY) === '1'; } catch { return false; }
+}
+export function saveShuffle(on: boolean): void {
+  try { window.localStorage.setItem(SHUFFLE_KEY, on ? '1' : '0'); } catch { /* kein Speicher */ }
+}
 
 function storedLang(): 'en' | 'de' {
   try {
@@ -46,7 +55,7 @@ export function StudyView({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await source.next({ moduleId, deckId });
+      const r = await source.next({ moduleId, deckId, shuffle: storedShuffle() });
       setCard(r.card);
       setCounts(r.counts);
       setRevealed(false);

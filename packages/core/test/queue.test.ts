@@ -22,6 +22,15 @@ const review = (id: string, due: number, extra: Partial<QueueCard> = {}) =>
 const fresh = (id: string, pos: number, extra: Partial<QueueCard> = {}) => qc(id, { sortKey: [1, pos, 0], ...extra });
 
 describe('nextCard', () => {
+  it('mischt neue Karten mit shuffle über alle Foliensätze, stabil beim Neuaufbau', () => {
+    const cards = Array.from({ length: 20 }, (_, i) => fresh(`f${i}`, i, { deckId: `d${i % 4}` }));
+    const chrono = buildQueue(cards, [mod], { moduleId: 'm1' }, NOW).fresh.map((c) => c.cardId);
+    const mixed = buildQueue(cards, [mod], { moduleId: 'm1', shuffle: true }, NOW).fresh.map((c) => c.cardId);
+    expect(chrono).toEqual(cards.map((c) => c.cardId));
+    expect(mixed).not.toEqual(chrono);
+    expect([...mixed].sort()).toEqual([...chrono].sort());
+    expect(buildQueue(cards, [mod], { moduleId: 'm1', shuffle: true }, NOW + MIN).fresh.map((c) => c.cardId)).toEqual(mixed);
+  });
   it('zeigt fällige Lernkarten zuerst', () => {
     const cards = [review('r1', NOW - DAY), learning('l1', NOW - MIN), fresh('f1', 1)];
     expect(nextCard(cards, [mod], {}, NOW).next?.cardId).toBe('l1');

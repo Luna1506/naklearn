@@ -102,6 +102,8 @@ export interface CardState {
 export interface Scope {
   moduleId?: string;
   deckId?: string;
+  /** Neue Karten aller Foliensätze gemischt statt in Folienreihenfolge. */
+  shuffle?: boolean;
 }
 
 export interface QueueCounts {

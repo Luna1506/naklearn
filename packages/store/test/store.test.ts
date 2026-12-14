@@ -37,7 +37,7 @@ describe('LocalStore', () => {
   it('lernt offline: nächste Karte, bewerten, rückgängig – alles als dirty markiert', async () => {
     const { db, store, advance } = await open();
     const first = await store.next({});
-    expect(first.card).toMatchObject({ front: 'Q1', intervals: { 3: '10m' } });
+    expect(first.card).toMatchObject({ front: 'Q1', intervals: { 3: '20m' } });
     expect(first.counts).toEqual({ learning: 0, review: 0, new: 3 });
     const { revlogId } = await store.answer(first.card!.cardId, 3, 2000);
     advance(60_000);

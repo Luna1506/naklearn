@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { collectKit, loadProgress, saveProgress, shuffle, topicsOf, wrongIds, type KitDeck, type KitProgress, type TopicExercise } from './kit.ts';
 import { GlossaryView, IssuesList, PracticeView, ProgressView, QuizView, ViewHead, type CardStats } from './KitViews.tsx';
 import { Shell, type NavItem } from './Shell.tsx';
+import { saveShuffle, storedShuffle } from './StudyView.tsx';
 
 export type HubTab = 'karten' | 'glossar' | 'uebungen' | 'quiz' | 'fortschritt' | 'verwalten';
 
@@ -25,6 +26,8 @@ function CardsPane({ decks, stats, essentialOnly, onEssential, onStudy, onSheet,
   const classified = decks.filter((d) => d.kit).length;
   const extra = decks.reduce((s, d) => s + d.extraNotes.length, 0);
   const all = decks.reduce((s, d) => s + d.noteCount, 0);
+  const [shuffled, setShuffled] = useState(storedShuffle);
+  const pickOrder = (on: boolean) => { saveShuffle(on); setShuffled(on); };
   return (
     <section className="view">
       <ViewHead title="Karteikarten">
@@ -51,6 +54,16 @@ function CardsPane({ decks, stats, essentialOnly, onEssential, onStudy, onSheet,
             </button>
           </div>
         )}
+        <div className="mode-switch" role="radiogroup" aria-label="Reihenfolge neuer Karten">
+          <button type="button" role="radio" aria-checked={!shuffled} onClick={() => pickOrder(false)}>
+            <b>Chronologisch</b>
+            <small>Foliensatz für Foliensatz</small>
+          </button>
+          <button type="button" role="radio" aria-checked={shuffled} onClick={() => pickOrder(true)}>
+            <b>Zufällig</b>
+            <small>alle Foliensätze gemischt</small>
+          </button>
+        </div>
         {onEssential && classified < decks.length && classified > 0 && (
           <p className="hint">{decks.length - classified} Foliensätze sind noch nicht eingestuft; ihre Karten zählen immer mit.</p>
         )}

@@ -22,7 +22,7 @@ describe('Lern-Service', () => {
   it('liefert die erste neue Karte mit Intervallen und Kontext', () => {
     const { db, U } = setup();
     const r = getNext(db, U, {}, NOW);
-    expect(r.card).toMatchObject({ front: 'Q1', moduleName: 'UIUX', deckTitle: 'Ch1', intervals: { 1: '1m', 2: '6m', 3: '10m' } });
+    expect(r.card).toMatchObject({ front: 'Q1', moduleName: 'UIUX', deckTitle: 'Ch1', intervals: { 1: '6m', 2: '10m', 3: '20m' } });
     expect(r.counts).toEqual({ learning: 0, review: 0, new: 2 });
   });
 

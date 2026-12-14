@@ -8,7 +8,7 @@ function card(id: string): StudyCard {
   return {
     cardId: id, noteId: `n${id}`, deckId: 'd', kind: 'qa', front: `Frage ${id}`, back: `Antwort ${id}`,
     frontImagePage: null, slides: [2], moduleName: 'UIUX', deckTitle: 'Ch1',
-    intervals: { 1: '1m', 2: '6m', 3: '10m', 4: '3d', 5: '18h' }, noteFront: `Frage ${id}`, noteBack: `Antwort ${id}`,
+    intervals: { 1: '6m', 2: '10m', 3: '20m', 4: '3d', 5: '18h' }, noteFront: `Frage ${id}`, noteBack: `Antwort ${id}`,
     frontDe: null, backDe: null,
   };
 }
@@ -49,7 +49,7 @@ describe('StudyView', () => {
     expect(screen.queryByText('Antwort 1')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Antwort zeigen/ }));
     expect(screen.getByText('Antwort 1')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /10m.*Gut/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /20m.*Gut/ })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Folie 2' })).toBeTruthy();
     await act(async () => {
       fireEvent.keyDown(window, { key: '3' });

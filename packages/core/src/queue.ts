@@ -1,5 +1,5 @@
 import { addDays, dayStartMs, daysBetween, studyDay } from './day.ts';
-import { effectiveDueMs, newCardLimit } from './exam.ts';
+import { effectiveDueMs, hashString, newCardLimit } from './exam.ts';
 import type { CardState, QueueCounts, Scope } from './types.ts';
 
 export interface QueueCard {
@@ -87,7 +87,10 @@ export function buildQueue(
     const { limit } = newCardLimit({ newPerDay: mod.newPerDay, examDate: mod.examDate, remainingNew, introducedToday, now });
     const candidates = modCards
       .filter((c) => c.state.state === 0 && inScope(c) && !buried(c))
-      .sort((a, b) => compareKeys(a.sortKey, b.sortKey));
+      // Mischen über einen Hash statt Math.random, damit die Reihenfolge beim Neuaufbau nach jeder Antwort gleich bleibt; täglich neu.
+      .sort(scope.shuffle
+        ? (a, b) => hashString(a.cardId + today) - hashString(b.cardId + today)
+        : (a, b) => compareKeys(a.sortKey, b.sortKey));
     fresh.push(...candidates.slice(0, limit));
   }
 

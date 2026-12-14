@@ -18,11 +18,15 @@ function rng(seed: number) {
 }
 
 describe('applyReview', () => {
-  it('neue Karte: Nochmal → 1 min, Gut → 10 min (Lernschritte)', () => {
-    expect(applyReview(emptyState(), 1, T0).due).toBe(T0 + MIN);
+  it('neue Karte: Nochmal → 6 min, Gut → 20 min, zweites Gut → Tage', () => {
+    expect(applyReview(emptyState(), 1, T0).due).toBe(T0 + 6 * MIN);
     const good = applyReview(emptyState(), 3, T0);
-    expect(good.due).toBe(T0 + 10 * MIN);
+    expect(good.due).toBe(T0 + 20 * MIN);
     expect(good.state).toBe(1);
+    expect(applyReview(good, 2, T0 + 20 * MIN).due).toBe(T0 + 30 * MIN);
+    const grad = applyReview(good, 3, T0 + 20 * MIN);
+    expect(grad.state).toBe(2);
+    expect(grad.due - T0).toBeGreaterThanOrEqual(DAY);
   });
   it('neue Karte: Einfach → direkt Wiederholung mit ≥ 1 Tag', () => {
     const s = applyReview(emptyState(), 4, T0);
@@ -59,9 +63,9 @@ describe('replay', () => {
 describe('previewIntervals', () => {
   it('zeigt die Lernschritte einer neuen Karte', () => {
     const p = previewIntervals(emptyState(), T0);
-    expect(p[1]).toBe(MIN);
-    expect(p[2]).toBe(6 * MIN);
-    expect(p[3]).toBe(10 * MIN);
+    expect(p[1]).toBe(6 * MIN);
+    expect(p[2]).toBe(10 * MIN);
+    expect(p[3]).toBe(20 * MIN);
     expect(p[4]).toBeGreaterThanOrEqual(DAY);
   });
   it('nutzt eine angepasste Fälligkeit, wenn angegeben', () => {

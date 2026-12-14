@@ -120,7 +120,7 @@ export const api = {
 
 export class HttpDataSource implements StudyDataSource {
   next(scope: Scope) {
-    return request<{ card: StudyCard | null; counts: QueueCounts }>(`/api/study/next${qs({ moduleId: scope.moduleId, deckId: scope.deckId })}`);
+    return request<{ card: StudyCard | null; counts: QueueCounts }>(`/api/study/next${qs({ moduleId: scope.moduleId, deckId: scope.deckId, shuffle: scope.shuffle ? '1' : undefined })}`);
   }
   answer(cardId: string, rating: Grade, durationMs: number) {
     return request<{ revlogId: string }>('/api/study/answer', json('POST', { cardId, rating, durationMs }));
